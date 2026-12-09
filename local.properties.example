@@ -1,0 +1,5 @@
+# Copie para local.properties (não versionado) e preencha.
+# URL da API — obrigatória. Ex.: https://app-developer.techrios.online/
+passagenexpress.apiBaseUrl=
+# Header X-API-KEY do backend.
+passagenexpress.apiToken=

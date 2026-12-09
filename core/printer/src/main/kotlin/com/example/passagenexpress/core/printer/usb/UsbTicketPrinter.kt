@@ -64,6 +64,17 @@ internal class UsbTicketPrinter @Inject constructor(
             )
         }
 
+    override suspend fun isConnected(): Boolean {
+        val devices = usbManager.deviceList.values
+        if (devices.isEmpty()) return false
+        val config = totemConfigRepository.config.first()
+        val vid = config.printerVendorId
+        val pid = config.printerProductId
+        if (vid != null && pid != null && devices.any { it.vendorId == vid && it.productId == pid }) return true
+        // Sem a configurada: aceita qualquer dispositivo com interface de impressora (classe USB 7).
+        return devices.any { it.hasPrinterInterface() }
+    }
+
     override suspend fun print(bilhete: BilheteMapeado): AppResult<Unit> {
         // Debug sem impressora conectada: gera o ESC/POS em 58mm e salva num .bin pra envio
         // manual (permite testar o fluxo sem hardware). Em release, segue o caminho normal.

@@ -11,4 +11,6 @@
     <string name="print_failed_hint">Não se preocupe: o bilhete também foi enviado para o telefone dos passageiros.</string>
     <string name="print_retry">Tentar novamente</string>
     <string name="print_finish">Concluir</string>
+    <string name="print_sent_phone_title">Bilhete enviado para o seu telefone</string>
+    <string name="print_no_printer_warning">Impressão não realizada: nenhuma impressora conectada.</string>
 </resources>

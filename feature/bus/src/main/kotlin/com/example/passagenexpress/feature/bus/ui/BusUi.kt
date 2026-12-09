@@ -1,21 +1,31 @@
 package com.example.passagenexpress.feature.bus.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -25,10 +35,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.passagenexpress.core.designsystem.theme.TotemPalette
@@ -76,12 +90,14 @@ internal fun BusCalendar(
     modifier: Modifier = Modifier,
     /** Dia marcado como referência (ex.: a ida, quando escolhendo a volta). */
     highlighted: LocalDate? = null,
+    /** false quando o calendário vai dentro de outro card (sem borda própria). */
+    bordered: Boolean = true,
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = TotemPalette.Paper,
         shape = RoundedCornerShape(TotemTheme.dimens.radiusLg),
-        border = BorderStroke(1.5.dp, TotemPalette.Hairline),
+        border = if (bordered) BorderStroke(1.5.dp, TotemPalette.Hairline) else null,
     ) {
         Column(
             modifier = Modifier.padding(TotemTheme.dimens.space12),
@@ -255,5 +271,337 @@ internal fun RouteBanner(
                 )
             }
         }
+    }
+}
+
+internal fun formatFullDate(dt: LocalDateTime): String = dt.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+
+// ---------------------------------------------------------------------------
+// Banner da viagem — mesmo visual do `TripInfoBanner` do barco (RoomScreen): sem fundo, borda
+// fina; header com a viação e, abaixo, saída à esquerda e chegada à direita ligadas por uma
+// linha tracejada com a duração no meio.
+// ---------------------------------------------------------------------------
+
+@Composable
+internal fun BusTripInfoBanner(
+    empresa: String,
+    classe: String,
+    origem: String,
+    destino: String,
+    saida: LocalDateTime,
+    /** null = chegada desconhecida (ex.: perna intermediária de conexão) — mostra só a cidade. */
+    chegada: LocalDateTime?,
+    /** Duração formatada pelo back; null/vazia = só a linha tracejada. */
+    duracao: String?,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = TotemPalette.Paper,
+        shape = RoundedCornerShape(TotemTheme.dimens.radiusLg),
+        border = BorderStroke(1.dp, TotemPalette.Hairline),
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = TotemTheme.dimens.space20, vertical = TotemTheme.dimens.space16),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space16),
+            ) {
+                BusChip()
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = empresa.ifBlank { stringResource(R.string.bus_vehicle_fallback) },
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
+                        color = TotemPalette.Ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (classe.isNotBlank()) {
+                        Text(
+                            text = classe.uppercase(LocaleBR),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp),
+                            color = TotemPalette.InkMuted,
+                        )
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = TotemTheme.dimens.space20, vertical = TotemTheme.dimens.space20),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space16),
+            ) {
+                TripEndpoint(
+                    label = stringResource(R.string.bus_label_departure),
+                    moment = saida,
+                    cidade = origem,
+                    alignEnd = false,
+                )
+                DurationConnector(duration = duracao?.takeIf { it.isNotBlank() }, modifier = Modifier.weight(1f))
+                TripEndpoint(
+                    label = stringResource(R.string.bus_label_arrival_expected),
+                    moment = chegada,
+                    cidade = destino,
+                    alignEnd = true,
+                )
+            }
+        }
+    }
+}
+
+/** Ícone do ônibus em azul claro — par do `VesselChip` do barco. */
+@Composable
+internal fun BusChip(modifier: Modifier = Modifier) {
+    Surface(
+        color = TotemPalette.AccentTint,
+        contentColor = TotemPalette.Accent,
+        shape = RoundedCornerShape(TotemTheme.dimens.radiusSm),
+        modifier = modifier.size(56.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.DirectionsBus, contentDescription = null, modifier = Modifier.size(28.dp))
+        }
+    }
+}
+
+/** Uma ponta da viagem: rótulo, data, horário em destaque e cidade (sem data/hora se desconhecidas). */
+@Composable
+private fun TripEndpoint(label: String, moment: LocalDateTime?, cidade: String, alignEnd: Boolean) {
+    Column(
+        // Nome de terminal pode ser longo: limita a largura pra sobrar espaço pra linha da duração.
+        modifier = Modifier.widthIn(max = 280.dp),
+        horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(text = label, style = MaterialTheme.typography.labelLarge, color = TotemPalette.InkMuted)
+        if (moment != null) {
+            Text(
+                text = formatFullDate(moment),
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = TotemPalette.Ink,
+            )
+            Text(
+                text = formatTime(moment),
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
+                color = TotemPalette.Ink,
+            )
+        }
+        Text(
+            text = cidade,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+            color = TotemPalette.Ink,
+            textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Linha tracejada da origem ao destino, com a duração numa pílula no meio (quando conhecida). */
+@Composable
+private fun DurationConnector(duration: String?, modifier: Modifier = Modifier) {
+    Box(modifier = modifier.height(40.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxWidth().height(2.dp)) {
+            drawLine(
+                color = TotemPalette.Neutral400,
+                start = Offset(0f, size.height / 2),
+                end = Offset(size.width, size.height / 2),
+                strokeWidth = size.height,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)),
+            )
+        }
+        if (duration != null) {
+            Surface(
+                // Fundo opaco pra esconder a linha atrás da pílula.
+                color = TotemPalette.Paper,
+                shape = RoundedCornerShape(TotemTheme.dimens.radiusPill),
+            ) {
+                Text(
+                    text = duration,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = TotemPalette.Ink2,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Resumo da compra — mesmos blocos do `ResumoCard` do pagamento de barco (PaymentScreen).
+// ---------------------------------------------------------------------------
+
+/** Rótulo de seção pequeno e em caixa alta, fora do box ("RESUMO DA COMPRA"). */
+@Composable
+internal fun BusSectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp),
+        color = TotemPalette.InkMuted,
+        modifier = modifier,
+    )
+}
+
+/** Linha do veículo: ícone em azul claro + viação + classe; [tag] opcional à direita (Ida/Volta). */
+@Composable
+internal fun BusVehicleBox(empresa: String, classe: String, tag: String? = null) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space12),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .background(TotemPalette.Primary100, RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.DirectionsBus, null, tint = TotemPalette.Accent, modifier = Modifier.size(28.dp))
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = empresa.ifBlank { stringResource(R.string.bus_vehicle_fallback) },
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = TotemPalette.Ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (classe.isNotBlank()) {
+                Text(text = classe, style = MaterialTheme.typography.bodySmall, color = TotemPalette.InkMuted)
+            }
+        }
+        if (tag != null) {
+            Surface(color = TotemPalette.AccentTint, shape = RoundedCornerShape(8.dp)) {
+                Text(
+                    text = tag.uppercase(),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.sp),
+                    color = TotemPalette.Accent,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Parada da linha do tempo do resumo. [hora] vazia = horário desconhecido. */
+internal data class TimelineParada(val hora: String, val local: String, val detalhe: String?)
+
+/**
+ * Linha do tempo partida → chegada: bolinha vazada nas saídas, cheia no destino final, traço
+ * ligando. Em conexões entram as paradas intermediárias (uma por perna).
+ */
+@Composable
+internal fun RouteTimeline(paradas: List<TimelineParada>) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        paradas.forEachIndexed { i, p ->
+            val ultima = i == paradas.lastIndex
+            if (i > 0) {
+                // Trecho do trilho entre as paradas; emenda com as pontas desenhadas em cada TimelineStop.
+                Box(
+                    modifier = Modifier
+                        .padding(start = TIMELINE_TIME_WIDTH + 7.dp)
+                        .width(2.dp)
+                        .height(TotemTheme.dimens.space12)
+                        .background(TotemPalette.AccentSoft),
+                )
+            }
+            TimelineStop(
+                hora = p.hora,
+                local = p.local,
+                filled = ultima,
+                detalhe = p.detalhe,
+                lineAbove = i > 0,
+                lineBelow = !ultima,
+            )
+        }
+    }
+}
+
+private val TIMELINE_TIME_WIDTH = 72.dp
+
+@Composable
+private fun TimelineStop(
+    hora: String,
+    local: String,
+    filled: Boolean,
+    detalhe: String?,
+    lineAbove: Boolean,
+    lineBelow: Boolean,
+) {
+    // Altura intrínseca: o trilho (coluna da bolinha) estica até o fim do texto, sem buraco.
+    Row(modifier = Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.Top) {
+        Text(
+            text = hora,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = TotemPalette.Ink,
+            modifier = Modifier.width(TIMELINE_TIME_WIDTH),
+        )
+        Column(
+            modifier = Modifier.width(16.dp).fillMaxHeight(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(2.dp)
+                    .height(4.dp)
+                    .background(if (lineAbove) TotemPalette.AccentSoft else Color.Transparent),
+            )
+            Box(
+                modifier = Modifier
+                    .size(16.dp)
+                    .then(
+                        if (filled) {
+                            Modifier.background(TotemPalette.Accent, CircleShape)
+                        } else {
+                            Modifier.border(2.5.dp, TotemPalette.Accent, CircleShape)
+                        },
+                    ),
+            )
+            if (lineBelow) {
+                Box(
+                    modifier = Modifier
+                        .width(2.dp)
+                        .weight(1f)
+                        .background(TotemPalette.AccentSoft),
+                )
+            }
+        }
+        Column(modifier = Modifier.padding(start = TotemTheme.dimens.space16)) {
+            Text(
+                text = local,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = TotemPalette.Ink,
+            )
+            if (detalhe != null) {
+                Text(text = detalhe, style = MaterialTheme.typography.bodyMedium, color = TotemPalette.InkMuted)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SummaryDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(TotemPalette.Hairline),
+    )
+}
+
+@Composable
+internal fun ResumoRow(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(text = label, style = MaterialTheme.typography.bodyLarge, color = TotemPalette.Ink2)
+        Spacer(Modifier.width(TotemTheme.dimens.space12))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = TotemPalette.Ink,
+        )
     }
 }

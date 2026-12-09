@@ -1,6 +1,7 @@
 package com.example.passagenexpress.core.printer.escpos
 
 import com.example.passagenexpress.core.domain.model.BilheteMapeado
+import com.example.passagenexpress.core.domain.model.BilheteVoucher
 import com.example.passagenexpress.core.domain.model.PaperWidth
 import com.example.passagenexpress.core.printer.escpos.EscPosWriter.Align
 
@@ -68,16 +69,24 @@ internal object EscPosTicketBuilder {
         w.sep()
 
         // --- Valores ---
-        w.row("Tarifa", bilhete.valores.tarifa)
-        w.row("Taxa de Embarque", bilhete.valores.taxaEmbarque)
-        w.row("Taxa Adicional", bilhete.valores.taxaAdicional)
-        w.row("Valor Total", bilhete.valores.valorTotal)
-        w.row("Desconto", bilhete.valores.desconto)
-        w.bold(true).row("Valor a Pagar", bilhete.valores.valorAPagar).bold(false)
+        // Linhas dinâmicas na ordem do backend (tarifa, taxas, seguro, SVI = taxa de serviço, ...).
+        // Tarifa e taxa de embarque sempre saem; as demais (ex.: `taxaAdicional`, que o backend
+        // manda sempre, mesmo "0,00") são omitidas quando zeradas. Os totais vêm prontos do
+        // backend (já com seguro e SVI) — nunca são recalculados aqui.
+        w.align(Align.LEFT)
+        bilhete.valores.linhas
+            .filter { it.obrigatoria || !it.zerada }
+            .forEach { w.row(it.rotulo, it.valor) }
+        bilhete.valores.valorTotal.ifBlankNull()?.let { w.row("Valor Total", it) }
+        bilhete.valores.desconto.ifBlankNull()?.let { w.row("Desconto", it) }
+        bilhete.valores.valorAPagar.ifBlankNull()?.let {
+            w.bold(true).row("Valor a Pagar", it).bold(false)
+        }
         w.sep()
 
         // --- Formas de pagamento ---
         if (bilhete.formasPagamento.isNotEmpty()) {
+            w.align(Align.LEFT)
             w.row("FORMA PAGAMENTO", "VALOR PAGO R$")
             bilhete.formasPagamento.forEach { (forma, valor) -> w.row(forma, valor) }
             bilhete.troco.ifBlankNull()?.let { w.row("Troco", it) }
@@ -91,6 +100,10 @@ internal object EscPosTicketBuilder {
 
         // --- Número do bilhete ---
         bilhete.bilhete.ifBlankNull()?.let {
+            w.align(Align.CENTER).bold(true).lineWrapped(it).bold(false)
+        }
+        // Aviso de homologação (ambiente de testes da SEFAZ): sai em destaque logo abaixo do BP-e.
+        bilhete.homologacao.ifBlankNull()?.let {
             w.align(Align.CENTER).bold(true).lineWrapped(it).bold(false)
         }
 
@@ -113,7 +126,32 @@ internal object EscPosTicketBuilder {
         }
 
         w.cut()
+
+        // --- Voucher de parceiro (opcional): impresso depois do bilhete, em corte próprio ---
+        bilhete.voucher?.let { writeVoucher(w, it, paper) }
         return w.bytes()
+    }
+
+    private fun writeVoucher(w: EscPosWriter, v: BilheteVoucher, paper: PaperWidth) {
+        w.align(Align.CENTER).bold(true)
+        w.lineWrapped("VOUCHER")
+        v.parceiro.ifBlankNull()?.let { w.lineWrapped(it) }
+        w.bold(false)
+        w.sep()
+        w.align(Align.CENTER)
+        v.passageiro.ifBlankNull()?.let { w.lineWrapped(it) }
+        v.trecho.ifBlankNull()?.let { w.lineWrapped(it) }
+        v.data.ifBlankNull()?.let { w.lineWrapped(it) }
+        v.nbpe.ifBlankNull()?.let { w.lineWrapped(it) }
+        v.codigo.ifBlankNull()?.let { w.line().bold(true).lineWrapped(it).bold(false) }
+        v.barcode.ifBlankNull()?.let { code ->
+            if (code.startsWith("data:image", ignoreCase = true)) {
+                Pdf417Raster.toRaster(code, paper.dots)?.let { w.align(Align.CENTER).feed(1).raw(it).feed(1) }
+            } else if (code != v.codigo) {
+                w.lineWrapped(code)
+            }
+        }
+        w.cut()
     }
 
     /** Ticket de teste curto (botão "Testar impressão" no setup). */
@@ -128,7 +166,10 @@ internal object EscPosTicketBuilder {
         w.sep()
         w.align(Align.LEFT)
         w.row("Tarifa", "121,00")
-        w.row("Total", "121,00")
+        w.row("Taxa de Embarque", "5,00")
+        w.row("Seguro", "6,05")
+        w.row("Taxa de serviço", "2,42")
+        w.row("Valor Total", "134,47")
         w.cut()
         return w.bytes()
     }

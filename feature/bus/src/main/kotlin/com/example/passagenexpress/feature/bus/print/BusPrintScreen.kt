@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.passagenexpress.core.designsystem.component.TotemLoading
+import com.example.passagenexpress.core.designsystem.component.TotemEnviadoAoTelefone
 import com.example.passagenexpress.core.designsystem.component.TotemPrimaryButton
 import com.example.passagenexpress.core.designsystem.component.TotemScreenScaffold
 import com.example.passagenexpress.core.designsystem.component.TotemSecondaryButton
@@ -49,7 +50,8 @@ fun BusPrintScreen(
                 BusPrintState.Emitindo -> TotemLoading(label = stringResource(R.string.bus_print_issuing))
                 BusPrintState.Imprimindo -> TotemLoading(label = stringResource(R.string.bus_print_printing))
                 BusPrintState.Concluido -> Concluido(onFinished)
-                BusPrintState.Falhou -> Falhou(onRetry = viewModel::onRetry, onFinish = onFinished)
+                BusPrintState.Falhou -> Falhou(onRetry = viewModel::onRetry, onFinish = onFinished, destino = viewModel.destinoEnvio)
+                BusPrintState.SemImpressora -> SemImpressora(onFinished, destino = viewModel.destinoEnvio)
             }
         }
     }
@@ -97,19 +99,48 @@ private fun Concluido(onFinished: () -> Unit) {
     }
 }
 
+/** Sem impressora: sucesso com destaque pro envio ao telefone/e-mail + aviso de impressão não realizada. */
 @Composable
-private fun Falhou(onRetry: () -> Unit, onFinish: () -> Unit) {
-    // Mesma UX amigável do fluxo de barco: sem detalhe técnico pro cliente.
+private fun SemImpressora(onFinished: () -> Unit, destino: String?) {
+    var restante by remember { mutableIntStateOf(AUTO_FINISH_SECONDS) }
+    LaunchedEffect(Unit) {
+        while (restante > 0) {
+            delay(1_000)
+            restante--
+        }
+        onFinished()
+    }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space20),
         modifier = Modifier.widthIn(max = 640.dp).padding(24.dp),
     ) {
-        Text(
-            text = stringResource(R.string.bus_print_failed_title),
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.error,
-            textAlign = TextAlign.Center,
+        TotemEnviadoAoTelefone(
+            titulo = stringResource(R.string.bus_print_sent_title),
+            destino = destino,
+            aviso = stringResource(R.string.bus_print_no_printer),
+        )
+        TotemPrimaryButton(
+            text = stringResource(R.string.bus_print_finish, restante),
+            onClick = onFinished,
+            trailingArrow = false,
+        )
+    }
+}
+
+@Composable
+private fun Falhou(onRetry: () -> Unit, onFinish: () -> Unit, destino: String?) {
+    // Mesma UX amigável do fluxo de barco: sem detalhe técnico pro cliente. Destaque no envio
+    // ao telefone/e-mail; a falha de impressão vira aviso.
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space20),
+        modifier = Modifier.widthIn(max = 640.dp).padding(24.dp),
+    ) {
+        TotemEnviadoAoTelefone(
+            titulo = stringResource(R.string.bus_print_sent_title),
+            destino = destino,
+            aviso = stringResource(R.string.bus_print_failed_title),
         )
         Text(
             text = stringResource(R.string.bus_print_failed_hint),

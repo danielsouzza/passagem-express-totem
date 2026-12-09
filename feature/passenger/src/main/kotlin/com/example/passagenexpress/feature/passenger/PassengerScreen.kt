@@ -1,5 +1,6 @@
 package com.example.passagenexpress.feature.passenger
 
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -27,12 +28,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,16 +53,19 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.passagenexpress.core.designsystem.component.TotemSelect
 import com.example.passagenexpress.core.designsystem.component.ProvideDialogLocale
 import com.example.passagenexpress.core.designsystem.component.TotemAlphaKeypad
 import com.example.passagenexpress.core.designsystem.component.TotemInputField
 import com.example.passagenexpress.core.designsystem.component.TotemNumericKeypad
 import com.example.passagenexpress.core.designsystem.component.TotemPrimaryButton
 import com.example.passagenexpress.core.designsystem.component.TotemScreenScaffold
+import com.example.passagenexpress.core.designsystem.component.TotemScrollFadeColumn
 import com.example.passagenexpress.core.designsystem.component.TotemSecondaryButton
 import com.example.passagenexpress.core.designsystem.theme.TotemPalette
 import com.example.passagenexpress.core.designsystem.theme.TotemTheme
 import com.example.passagenexpress.core.domain.model.TipoDocumento
+import com.example.passagenexpress.core.domain.validation.NomePassageiro
 
 @Composable
 fun PassengerScreen(
@@ -96,6 +98,10 @@ fun PassengerScreen(
         onRemoveActiveOccupant = viewModel::onRemoveActiveOccupant,
         onRestoreOccupant = viewModel::onRestoreOccupant,
         onAdvance = viewModel::onAdvance,
+        onSelecionarSeguro = viewModel::onSelecionarSeguro,
+        onResponderSeguro = viewModel::onResponderSeguro,
+        onFecharSeguro = viewModel::onFecharSeguro,
+        onConfirmarLookup = viewModel::onConfirmarLookup,
         onBack = onBack,
         onDismissError = viewModel::dismissError,
     )
@@ -119,15 +125,21 @@ private fun PassengerContent(
     onRemoveActiveOccupant: () -> Unit,
     onRestoreOccupant: (Int) -> Unit,
     onAdvance: () -> Unit,
+    onSelecionarSeguro: (Boolean) -> Unit,
+    onResponderSeguro: (Boolean) -> Unit,
+    onFecharSeguro: () -> Unit,
+    onConfirmarLookup: (Boolean) -> Unit,
     onBack: () -> Unit,
     onDismissError: () -> Unit,
 ) {
     val activeForm = state.form
     val inlineKeypad = state.keypadField
+    val valorSeguro = state.valorSeguro
     // Há próximo passageiro quando existe algum assento não removido depois do ativo.
     val hasNext = state.forms.indices.any { it > state.activeIndex && !state.forms[it].skipped }
     TotemScreenScaffold(
         step = 3,
+        icon = Icons.Filled.Person,
         totalSteps = 4,
         title = stringRes(R.string.passenger_screen_title),
         subtitle = stringRes(R.string.passenger_screen_subtitle),
@@ -159,13 +171,12 @@ private fun PassengerContent(
                 onBackspace = onBackspace,
                 onClose = onCloseKeypad,
                 onDone = onInlineDone,
+                extraKey = extraKeyFor(inlineKeypad, activeForm),
             )
         }) else null,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
+        TotemScrollFadeColumn(
+            modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space24),
         ) {
             // Assentos agrupados por cômodo (igual à referência): cabeçalho + cards por passageiro.
@@ -202,6 +213,15 @@ private fun PassengerContent(
                         }
                     }
                 }
+            if (valorSeguro > 0.0) {
+                SeguroCard(
+                    valor = valorSeguro,
+                    descricaoApolice = state.seguro?.descricao.orEmpty(),
+                    selecionado = state.seguroSelecionado,
+                    respondido = state.seguroRespondido,
+                    onSelecionar = onSelecionarSeguro,
+                )
+            }
             if (state.erroGeral != null) {
                 ErrorBanner(message = stringRes(R.string.passenger_error_generic), onDismiss = onDismissError)
             }
@@ -209,7 +229,15 @@ private fun PassengerContent(
         }
     }
 
-    if (state.modalStep != null && activeForm != null) {
+    if (state.seguroModalVisivel) {
+        SeguroDialog(
+            valor = valorSeguro,
+            descricaoApolice = state.seguro?.descricao.orEmpty(),
+            onIncluir = { onResponderSeguro(true) },
+            onRecusar = { onResponderSeguro(false) },
+            onDismiss = onFecharSeguro,
+        )
+    } else if (state.modalStep != null && activeForm != null) {
         DocumentModal(
             step = state.modalStep,
             form = activeForm,
@@ -226,15 +254,21 @@ private fun PassengerContent(
             onClose = onCloseModal,
         )
     }
+    // Criado depois do modal guiado: fica por cima dele.
+    state.lookupConfirm?.let { confirm ->
+        LookupConfirmDialog(
+            nome = confirm.nome,
+            documentoMascarado = confirm.documentoMascarado,
+            telefoneMascarado = confirm.telefoneMascarado,
+            onConfirmar = { onConfirmarLookup(true) },
+            onRecusar = { onConfirmarLookup(false) },
+        )
+    }
 }
 
 // ---------------------------------------------------------------------------
 // Lista de passageiros: resumo (preenchido) + card pendente
 // ---------------------------------------------------------------------------
-
-/** Passageiro já preenchido — linha compacta com nome/documento; toca pra editar (reabre o modal). */
-private val SeatFilledBg = androidx.compose.ui.graphics.Color(0xFFF3FAF4)
-private val SeatFilledBorder = androidx.compose.ui.graphics.Color(0xFFCBE3D2)
 
 /** Cabeçalho do cômodo: ícone com inicial + nome + nº de lugares. */
 @Composable
@@ -293,22 +327,10 @@ private fun SeatCard(
 ) {
     val skipped = form.skipped
     val expanded = active && !skipped
-    val border = when {
-        skipped -> TotemPalette.Hairline
-        expanded -> TotemPalette.Accent
-        filled -> SeatFilledBorder
-        titular -> TotemPalette.Primary100
-        else -> TotemPalette.Hairline
-    }
-    val bg = when {
-        skipped -> TotemPalette.PaperWarm
-        filled && !expanded -> SeatFilledBg
-        else -> TotemPalette.Paper
-    }
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = bg,
-        border = BorderStroke(if (expanded) 2.dp else 1.5.dp, border),
+        color = TotemPalette.Paper,
+        border = BorderStroke(1.5.dp, TotemPalette.Hairline),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -374,14 +396,11 @@ private fun SeatCard(
                         color = TotemPalette.InkMuted,
                         modifier = Modifier.weight(1f),
                     )
-                    Text(
+                    // P4: botão real (≥64 dp), não link de texto.
+                    AccentOutlinedButton(
                         text = stringRes(R.string.passenger_add_back),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = TotemPalette.Accent,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(TotemTheme.dimens.radiusPill))
-                            .clickable(onClick = onRestore)
-                            .padding(horizontal = TotemTheme.dimens.space12, vertical = TotemTheme.dimens.space8),
+                        icon = Icons.Filled.Add,
+                        onClick = onRestore,
                     )
                 }
 
@@ -403,14 +422,10 @@ private fun SeatCard(
                             color = TotemPalette.InkMuted,
                         )
                     }
-                    Text(
+                    AccentOutlinedButton(
                         text = stringRes(R.string.passenger_edit),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = TotemPalette.Accent,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(TotemTheme.dimens.radiusPill))
-                            .clickable(onClick = onFill)
-                            .padding(horizontal = TotemTheme.dimens.space16, vertical = TotemTheme.dimens.space8),
+                        icon = Icons.Filled.Edit,
+                        onClick = onFill,
                     )
                 }
 
@@ -484,7 +499,7 @@ private fun FormFields(
                 focused = activeKeypad == KeypadField.Telefone(formIndex),
                 onClick = { onOpenKeypad(KeypadField.Telefone(formIndex)) },
                 modifier = Modifier.weight(1f),
-            )
+                )
             TotemInputField(
                 label = stringRes(R.string.passenger_field_birthdate),
                 placeholder = stringRes(R.string.passenger_field_birthdate_placeholder),
@@ -493,7 +508,7 @@ private fun FormFields(
                 focused = activeKeypad == KeypadField.Nascimento(formIndex),
                 onClick = { onOpenKeypad(KeypadField.Nascimento(formIndex)) },
                 modifier = Modifier.weight(1f),
-            )
+                )
         }
     }
 }
@@ -611,15 +626,10 @@ private fun DocumentModal(
                                 onBackspace = onBackspace,
                                 onClose = onClose,
                                 onDone = onNext,
+                                error = errorMessageFor(errorForStep(s, f)),
+                                showClose = false,
+                                extraKey = extraKeyFor(fieldFor(s, 0), f),
                             )
-                            val stepError = errorMessageFor(errorForStep(s, f))
-                            if (stepError != null) {
-                                Text(
-                                    text = stepError,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            }
                         }
                     }
 
@@ -657,6 +667,37 @@ private fun DocumentModal(
 }
 
 /** Botão com contorno (outline) — usado para ações secundárias visíveis (remover ocupante). */
+/** P4: ação secundária do card (Editar/Adicionar) como botão de verdade: contorno azul, ≥64 dp. */
+@Composable
+private fun AccentOutlinedButton(
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(TotemTheme.dimens.radiusPill),
+        color = TotemPalette.Paper,
+        contentColor = TotemPalette.Accent,
+        border = BorderStroke(2.dp, TotemPalette.Accent),
+        modifier = Modifier
+            .heightIn(min = TotemTheme.dimens.touchTarget)
+            .clip(RoundedCornerShape(TotemTheme.dimens.radiusPill))
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = TotemTheme.dimens.space24, vertical = TotemTheme.dimens.space12),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space8),
+        ) {
+            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(24.dp))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            )
+        }
+    }
+}
+
 @Composable
 private fun OutlinedPillButton(
     text: String,
@@ -698,68 +739,16 @@ private fun OutlinedPillButton(
     }
 }
 
-/** Select (dropdown) do tipo de documento, com todos os tipos. */
+/** Select do tipo de documento, com todos os tipos. */
 @Composable
 private fun DocTypeSelect(selected: TipoDocumento, onSelect: (TipoDocumento) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Box(modifier = Modifier.fillMaxWidth()) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = TotemPalette.Paper,
-            border = BorderStroke(
-                width = if (expanded) 2.dp else 1.5.dp,
-                color = if (expanded) TotemPalette.Accent else TotemPalette.Hairline,
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = TotemTheme.dimens.touchTarget)
-                .clip(RoundedCornerShape(16.dp))
-                .clickable { expanded = true },
-        ) {
-            Row(
-                modifier = Modifier.padding(
-                    horizontal = TotemTheme.dimens.space16,
-                    vertical = TotemTheme.dimens.space12,
-                ),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringRes(R.string.passenger_field_doc_type),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TotemPalette.InkMuted,
-                    )
-                    Text(
-                        text = docLabelFor(selected),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = TotemPalette.Ink,
-                    )
-                }
-                Icon(
-                    imageVector = Icons.Filled.ArrowDropDown,
-                    contentDescription = null,
-                    tint = TotemPalette.InkMuted,
-                )
-            }
-        }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-        ) {
-            // Reaplica o idioma dentro do popup (subcomposição própria, igual à Dialog).
-            ProvideDialogLocale {
-                TipoDocumento.entries.forEach { tipo ->
-                    DropdownMenuItem(
-                        text = { Text(docLabelFor(tipo)) },
-                        onClick = {
-                            onSelect(tipo)
-                            expanded = false
-                        },
-                    )
-                }
-            }
-        }
-    }
+    TotemSelect(
+        label = stringRes(R.string.passenger_field_doc_type),
+        options = TipoDocumento.entries,
+        selected = selected,
+        optionLabel = { docLabelFor(it) },
+        onSelect = onSelect,
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -777,6 +766,9 @@ private fun FieldKeypad(
     onBackspace: () -> Unit,
     onClose: () -> Unit,
     onDone: () -> Unit,
+    error: String? = null,
+    showClose: Boolean = true,
+    extraKey: Char? = null,
 ) {
     val closeDesc = stringRes(R.string.passenger_keypad_close)
     val deleteDesc = stringRes(R.string.passenger_keypad_delete)
@@ -793,6 +785,8 @@ private fun FieldKeypad(
             deleteContentDesc = deleteDesc,
             spaceContentDesc = stringRes(R.string.passenger_keypad_space),
             shiftContentDesc = stringRes(R.string.passenger_keypad_shift),
+            error = error,
+            showClose = showClose,
         )
     } else {
         TotemNumericKeypad(
@@ -805,16 +799,33 @@ private fun FieldKeypad(
             doneLabel = doneLabel,
             closeContentDesc = closeDesc,
             deleteContentDesc = deleteDesc,
+            error = error,
+            showClose = showClose,
+            extraKey = extraKey,
         )
     }
 }
+
+/** Tecla extra do teclado numérico: 'X' para RG (dígito verificador). */
+private fun extraKeyFor(field: KeypadField, form: PassageiroForm): Char? =
+    if (field is KeypadField.Documento && form.tipoDocumento == TipoDocumento.RG) 'X' else null
 
 /** (alpha?, label, valorAtual) para renderizar o teclado de um campo. */
 @Composable
 private fun keypadContentFor(field: KeypadField, form: PassageiroForm): Triple<Boolean, String, String> =
     when (field) {
-        is KeypadField.Documento -> Triple(false, docLabelFor(form.tipoDocumento), form.documentoDisplay)
-        is KeypadField.Nome -> Triple(true, stringRes(R.string.passenger_field_name), form.nome)
+        // Passaporte tem letras: teclado alfanumérico. Demais documentos: numérico.
+        is KeypadField.Documento -> Triple(
+            form.tipoDocumento == TipoDocumento.Passaporte,
+            docLabelFor(form.tipoDocumento),
+            form.documentoDisplay,
+        )
+        // Contador "x/60" junto do rótulo: o teclado bloqueia a digitação no máximo.
+        is KeypadField.Nome -> Triple(
+            true,
+            "${stringRes(R.string.passenger_field_name)} · ${form.nome.length}/${NomePassageiro.MAX_CARACTERES}",
+            form.nome,
+        )
         is KeypadField.Telefone -> Triple(false, stringRes(R.string.passenger_field_phone), form.telefoneDisplay)
         is KeypadField.Nascimento -> Triple(false, stringRes(R.string.passenger_field_birthdate), form.nascimentoDisplay)
     }
@@ -906,6 +917,8 @@ private fun errorMessageFor(code: String?): String? = when (code) {
     PassengerViewModel.ERROR_DOC_REQUIRED -> stringRes(R.string.passenger_error_doc_required)
     PassengerViewModel.ERROR_DOC_INVALID -> stringRes(R.string.passenger_error_doc_invalid)
     PassengerViewModel.ERROR_NAME_REQUIRED -> stringRes(R.string.passenger_error_name_required)
+    PassengerViewModel.ERROR_NAME_INVALID -> stringRes(R.string.passenger_error_name_invalid)
+    PassengerViewModel.ERROR_NAME_TOO_LONG -> stringResFmt(R.string.passenger_error_name_too_long, NomePassageiro.MAX_CARACTERES)
     PassengerViewModel.ERROR_PHONE_REQUIRED -> stringRes(R.string.passenger_error_phone_required)
     PassengerViewModel.ERROR_PHONE_INVALID -> stringRes(R.string.passenger_error_phone_invalid)
     PassengerViewModel.ERROR_BIRTH_REQUIRED -> stringRes(R.string.passenger_error_birthdate_required)

@@ -99,7 +99,7 @@ class TripViewModel @Inject constructor(
                 municipioOrigemCodigo = null,
             )
             val destinations = (result as? AppResult.Success)?.value.orEmpty()
-            val errorMessage = (result as? AppResult.Failure)?.error?.message
+            val errorMessage = (result as? AppResult.Failure)?.error?.message.orEmpty().takeIf { result is AppResult.Failure }
             _uiState.update {
                 it.copy(
                     filterSheet = FilterSheetState.Open(
@@ -204,7 +204,7 @@ class TripViewModel @Inject constructor(
                 )
             }
             is AppResult.Failure -> _uiState.update {
-                it.copy(trips = TripsState.Error(result.error.message ?: "Erro desconhecido"))
+                it.copy(trips = TripsState.Error(result.error.message ?: "Não foi possível carregar as viagens. Tente novamente."))
             }
         }
     }

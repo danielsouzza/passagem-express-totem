@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.passagenexpress.core.common.result.AppResult
+import com.example.passagenexpress.core.common.result.UserMessage
 import com.example.passagenexpress.core.domain.model.ItemPedido
 import com.example.passagenexpress.core.domain.model.NovaPointTapOrder
 import com.example.passagenexpress.core.domain.model.Pedido
@@ -17,13 +18,18 @@ import com.example.passagenexpress.core.domain.usecase.CriarPointTapOrderUseCase
 import com.example.passagenexpress.core.domain.usecase.GerarPagamentoPixUseCase
 import com.example.passagenexpress.core.domain.usecase.ObterPointTapStatusUseCase
 import com.example.passagenexpress.core.domain.usecase.ObterStatusPedidoUseCase
+import com.example.passagenexpress.core.domain.usecase.ObservarTotemConfigUseCase
+import com.example.passagenexpress.core.domain.model.MetodoPagamento
+import com.example.passagenexpress.core.domain.model.Modalidade
 import com.example.passagenexpress.core.domain.model.TipoDocumento
 import com.example.passagenexpress.core.domain.model.descontoCobreTipo
+import com.example.passagenexpress.core.domain.validation.Cpf
+import com.example.passagenexpress.core.domain.validation.NomePassageiro
 import com.example.passagenexpress.core.domain.model.precoDoComodo
 import com.example.passagenexpress.feature.passenger.format.DocumentoMask
 import com.example.passagenexpress.feature.passenger.format.PhoneMask
+import com.example.passagenexpress.feature.passenger.navigation.decodeTrechoDaVenda
 import com.example.passagenexpress.feature.payment.navigation.decodeSaleArg
-import com.example.passagenexpress.feature.payment.navigation.decodeTrechoArg
 import com.example.passagenexpress.feature.payment.navigation.toPassageiroDomain
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -32,11 +38,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
+import com.example.passagenexpress.core.domain.model.SeguroOferta
 import kotlin.math.roundToLong
 
 @HiltViewModel
@@ -48,11 +56,12 @@ class PaymentViewModel @Inject constructor(
     private val criarPointTapOrder: CriarPointTapOrderUseCase,
     private val obterPointTapStatus: ObterPointTapStatusUseCase,
     private val cancelarPointTapOrder: CancelarPointTapOrderUseCase,
+    private val observarTotemConfig: ObservarTotemConfigUseCase,
 ) : ViewModel() {
 
-    private val trecho = decodeTrechoArg(
+    private val trecho = decodeTrechoDaVenda(
         savedStateHandle.get<String>(ARG_TRECHO).orEmpty()
-    ).toDomain()
+    )
 
     private val sale = decodeSaleArg(
         savedStateHandle.get<String>(ARG_SALE).orEmpty()
@@ -69,7 +78,40 @@ class PaymentViewModel @Inject constructor(
     private var cardTimerJob: Job? = null
 
     init {
+        carregarMetodosPagamento()
         startCriarPedido()
+    }
+
+    /**
+     * Métodos liberados em Configurações para o barco. Com um só, já entra nele (o seletor some
+     * na tela). Falha ao ler a config não trava a venda: mantém o padrão (Pix + cartão).
+     */
+    private fun carregarMetodosPagamento() {
+        viewModelScope.launch {
+            val metodos = runCatching { observarTotemConfig().first().metodosPagamento(Modalidade.Hidroviario) }
+                .getOrDefault(MetodoPagamento.suportados(Modalidade.Hidroviario))
+            val disponiveis = PaymentMethod.entries.filter { it.toMetodo() in metodos }
+                .ifEmpty { PaymentMethod.entries }
+            _uiState.update {
+                it.copy(
+                    metodosDisponiveis = disponiveis,
+                    selectedMethod = if (it.selectedMethod in disponiveis) it.selectedMethod else disponiveis.first(),
+                )
+            }
+        }
+    }
+
+    private fun PaymentMethod.toMetodo(): MetodoPagamento = when (this) {
+        PaymentMethod.Pix -> MetodoPagamento.Pix
+        PaymentMethod.Card -> MetodoPagamento.Cartao
+    }
+
+    /** "Pagar agora" do rodapé: dispara o método escolhido. */
+    fun onPagarAgora() {
+        when (_uiState.value.selectedMethod) {
+            PaymentMethod.Pix -> onGerarPix()
+            PaymentMethod.Card -> onPagarComCartao()
+        }
     }
 
     fun onRetryCreateOrder() {
@@ -80,6 +122,7 @@ class PaymentViewModel @Inject constructor(
 
     fun onSelectMethod(method: PaymentMethod) {
         if (_uiState.value.selectedMethod == method) return
+        if (method !in _uiState.value.metodosDisponiveis) return
         _uiState.update { it.copy(selectedMethod = method) }
     }
 
@@ -90,11 +133,34 @@ class PaymentViewModel @Inject constructor(
     }
 
     fun onOpenContactKeypad() {
-        _uiState.update { it.copy(contactForm = it.contactForm.copy(keypadOpen = true)) }
+        _uiState.update { it.copy(contactForm = it.contactForm.copy(keypadOpen = true, nameKeypadOpen = false)) }
     }
 
     fun onCloseContactKeypad() {
         _uiState.update { it.copy(contactForm = it.contactForm.copy(keypadOpen = false)) }
+    }
+
+    fun onOpenContactNameKeypad() {
+        _uiState.update { it.copy(contactForm = it.contactForm.copy(nameKeypadOpen = true, keypadOpen = false)) }
+    }
+
+    fun onCloseContactNameKeypad() {
+        _uiState.update { it.copy(contactForm = it.contactForm.copy(nameKeypadOpen = false)) }
+    }
+
+    /** Teclado do totem: bloqueia acima do máximo e caracteres que não entram em nome. */
+    fun onContactNameChar(char: Char) {
+        _uiState.update {
+            val atual = it.contactForm.nome
+            if (!NomePassageiro.podeDigitar(atual, char)) return@update it
+            it.copy(contactForm = it.contactForm.copy(nome = atual + char, nomeError = null))
+        }
+    }
+
+    fun onContactNameBackspace() {
+        _uiState.update {
+            it.copy(contactForm = it.contactForm.copy(nome = it.contactForm.nome.dropLast(1), nomeError = null))
+        }
     }
 
     fun onContactKeypadDigit(digit: Char) {
@@ -105,14 +171,16 @@ class PaymentViewModel @Inject constructor(
     fun onContactKeypadBackspace() = applyCpfEdit { current -> current.dropLast(1) }
 
     fun onGerarPix() {
-        val pedidoId = _uiState.value.pedido?.id ?: return
-        val current = _uiState.value.pixStage
+        val state = _uiState.value
+        val pedidoId = state.pedido?.id ?: return
+        val current = state.pixStage
         if (current is PixStage.Generating || current is PixStage.Active) return
-        val form = _uiState.value.contactForm
+        val form = state.contactForm
         val nomeTrim = form.nome.trim()
         val cpfDigits = DocumentoMask.digitsOnly(form.cpfDisplay, TipoDocumento.CPF)
-        val nomeError = if (nomeTrim.split(" ").size < 2) ERROR_NAME_REQUIRED else null
-        val cpfError = if (cpfDigits.length != 11) ERROR_CPF_INVALID else null
+        // Regras únicas do core/domain: nome e sobrenome (só letras, até 60) e CPF com dígitos verificadores.
+        val nomeError = if (!NomePassageiro.valido(nomeTrim)) ERROR_NAME_REQUIRED else null
+        val cpfError = if (!Cpf.valido(cpfDigits)) ERROR_CPF_INVALID else null
         if (nomeError != null || cpfError != null) {
             _uiState.update {
                 it.copy(
@@ -146,7 +214,7 @@ class PaymentViewModel @Inject constructor(
                     startStatusPolling(pedidoId)
                 }
                 is AppResult.Failure -> _uiState.update {
-                    it.copy(pixStage = PixStage.Failed(r.error.message ?: "Erro ao gerar PIX"))
+                    it.copy(pixStage = PixStage.Failed(mensagemFalhaPix(r.error.message)))
                 }
             }
         }
@@ -154,12 +222,13 @@ class PaymentViewModel @Inject constructor(
 
     /** Dispara a criação da intent Point Tap (botão "Pagar com cartão"). */
     fun onPagarComCartao() {
-        val pedido = _uiState.value.pedido ?: return
-        val current = _uiState.value.card.stage
+        val state = _uiState.value
+        val pedido = state.pedido ?: return
+        val current = state.card.stage
         if (current is CardStage.Creating || current is CardStage.Waiting ||
             current is CardStage.Processing || current is CardStage.Success
         ) return
-        val options = _uiState.value.card.options
+        val options = state.card.options
         _uiState.update {
             it.copy(
                 card = it.card.copy(
@@ -198,7 +267,7 @@ class PaymentViewModel @Inject constructor(
                 is AppResult.Failure -> _uiState.update {
                     it.copy(
                         card = CardState(
-                            stage = CardStage.Failed(r.error.message ?: "Erro ao iniciar pagamento")
+                            stage = CardStage.Failed(mensagemFalhaCartao(r.error.message))
                         )
                     )
                 }
@@ -288,15 +357,28 @@ class PaymentViewModel @Inject constructor(
         viewModelScope.launch {
             val novo = buildNovoPedido()
             when (val r = criarPedido(novo)) {
-                is AppResult.Success -> _uiState.update {
-                    it.copy(pedido = r.value, orderStage = OrderStage.Ready)
-                }
+                is AppResult.Success -> _uiState.update { it.comPedido(r.value) }
                 is AppResult.Failure -> _uiState.update {
-                    it.copy(orderStage = OrderStage.Failed(r.error.message ?: "Erro ao criar pedido"))
+                    it.copy(orderStage = OrderStage.Failed(r.error.message ?: "Não foi possível criar o pedido. Tente novamente."))
                 }
             }
         }
     }
+
+    /**
+     * Pedido criado: o total exibido e cobrado (Pix e cartão) passa a ser o `total` do backend,
+     * que já inclui seguro e taxa de serviço — não a soma local. Total zerado/ausente (backend
+     * antigo) mantém a soma local como fallback.
+     */
+    private fun PaymentUiState.comPedido(pedido: Pedido): PaymentUiState =
+        copy(
+            pedido = pedido,
+            orderStage = OrderStage.Ready,
+            valorSeguro = pedido.valorSeguro,
+            valorTaxaServico = pedido.valorTaxaServico,
+            total = pedido.total.takeIf { it > 0.0 }
+                ?: (totalPassagens + totalTaxas + pedido.valorSeguro + pedido.valorTaxaServico),
+        )
 
     private fun startTimer() {
         timerJob?.cancel()
@@ -390,9 +472,7 @@ class PaymentViewModel @Inject constructor(
                             _uiState.update {
                                 it.copy(
                                     card = it.card.copy(
-                                        stage = CardStage.Failed(
-                                            r.error.message ?: "Falha de rede no pagamento"
-                                        ),
+                                        stage = CardStage.Failed(mensagemFalhaCartao(r.error.message)),
                                     ),
                                 )
                             }
@@ -519,9 +599,11 @@ class PaymentViewModel @Inject constructor(
                 comodoRelacionado = if (isPivo) null else p.comodo.id,
                 comodosFilhos = if (isPivo) p.comodo.quantidade.coerceAtLeast(1) else 1,
                 qtdComodosFilhos = if (isPivo) (ocupantesPorComodo[p.comodo.id] ?: 1) else 1,
+                seguro = p.seguro && SeguroOferta.itemPodeContratar(p.comodo.tipoComodidadeId),
             )
         }
         return NovoPedido(
+            pedidoId = sale.pedidoId,
             trechoId = trecho.id,
             viagemId = trecho.idViagem,
             dataHora = trecho.dataEmbarque.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")),
@@ -544,6 +626,24 @@ class PaymentViewModel @Inject constructor(
         PointTapStatus.Denied -> CardStage.Failed(CARD_PAYMENT_DENIED)
     }
 
+    /**
+     * Mensagem de falha do cartão para a UI (FEAT 04): recusa → texto de "pagamento recusado";
+     * sem mensagem (técnica/rede, já filtrada no safeApiCall) → genérica; regra de negócio do
+     * backend (ex.: "Pedido já foi pago.") passa como veio.
+     */
+    private fun mensagemFalhaCartao(mensagem: String?): String = when {
+        mensagem.isNullOrBlank() -> CARD_ERROR_GENERIC
+        UserMessage.ehRecusaDePagamento(mensagem) -> CARD_PAYMENT_DENIED
+        else -> mensagem
+    }
+
+    /** Idem [mensagemFalhaCartao] para o Pix. */
+    private fun mensagemFalhaPix(mensagem: String?): String = when {
+        mensagem.isNullOrBlank() -> "Não foi possível gerar o PIX. Tente novamente."
+        UserMessage.ehRecusaDePagamento(mensagem) -> "Pagamento recusado. Tente novamente ou use outra forma de pagamento."
+        else -> mensagem
+    }
+
     companion object {
         const val ARG_TRECHO = "trechoJson"
         const val ARG_SALE = "saleJson"
@@ -557,7 +657,8 @@ class PaymentViewModel @Inject constructor(
         /** Marker para a tela trocar pela string `payment_card_denied` (pagamento recusado). */
         const val CARD_PAYMENT_DENIED = "card_payment_denied"
 
-        private const val PIX_TIMEOUT_SECONDS = 30 * 60
+        // G2: 10 min de QR (era 30). Cliente que desiste não prende o totem.
+        private const val PIX_TIMEOUT_SECONDS = 10 * 60
         private const val POLLING_INTERVAL_MS = 10_000L
 
         private const val CARD_POLLING_INTERVAL_MS = 3_000L

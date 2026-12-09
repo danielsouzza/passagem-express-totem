@@ -74,6 +74,11 @@ fun SettingsScreen(
             onToggle = viewModel::onModalidadeToggled,
             onSave = viewModel::onSaveModalidades,
         ),
+        pagamentoActions = MetodoPagamentoActions(
+            onEdit = viewModel::onEditMetodosPagamento,
+            onToggle = viewModel::onMetodoPagamentoToggled,
+            onSave = viewModel::onSaveMetodosPagamento,
+        ),
         terminalActions = TerminalActions(
             onEdit = viewModel::onEditTerminal,
             onClearQuery = viewModel::onTerminalQueryClear,
@@ -127,6 +132,7 @@ private fun SettingsContent(
     onSaveOrigemVenda: () -> Unit,
     modalidadeActions: ModalidadeActions,
     terminalActions: TerminalActions,
+    pagamentoActions: MetodoPagamentoActions,
     onEditPrinter: () -> Unit,
     onEditLanguage: () -> Unit,
     onEditPin: () -> Unit,
@@ -173,6 +179,7 @@ private fun SettingsContent(
             onEditEmbarcacao = onEditEmbarcacao,
             onEditOrigemVenda = onEditOrigemVenda,
             onEditModalidades = modalidadeActions.onEdit,
+            onEditMetodosPagamento = pagamentoActions.onEdit,
             onEditTerminal = terminalActions.onEdit,
             onEditPrinter = onEditPrinter,
             onEditLanguage = onEditLanguage,
@@ -180,6 +187,7 @@ private fun SettingsContent(
         )
         else -> SettingsEditor(
             modalidadeActions = modalidadeActions,
+            pagamentoActions = pagamentoActions,
             terminalActions = terminalActions,
             state = state,
             onCancelEdit = onCancelEdit,
@@ -275,6 +283,7 @@ private fun SettingsHub(
     onEditPrinter: () -> Unit,
     onEditLanguage: () -> Unit,
     onEditPin: () -> Unit,
+    onEditMetodosPagamento: () -> Unit = {},
 ) {
     TotemScreenScaffold(
         title = stringResource(R.string.settings_title),
@@ -287,7 +296,9 @@ private fun SettingsHub(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                // Respiro no fim da lista: o último card não cola na linha do rodapé.
+                .padding(bottom = TotemTheme.dimens.space24),
             verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space16),
         ) {
             state.savedNotice?.let { field ->
@@ -307,6 +318,14 @@ private fun SettingsHub(
                 value = modalidadesLabel(state.currentModalidades),
                 onClick = onEditModalidades,
             )
+            // Só aparece se alguma modalidade vendida tiver escolha de meio (hoje: barco).
+            if (state.modalidadesPagamento.isNotEmpty()) {
+                SettingRow(
+                    label = stringResource(R.string.settings_section_metodos_pagamento),
+                    value = metodosPagamentoLabel(state.currentMetodosPagamento, state.modalidadesPagamento),
+                    onClick = onEditMetodosPagamento,
+                )
+            }
             SettingRow(
                 label = stringResource(R.string.settings_section_porto),
                 value = state.currentPortoNome.ifEmpty { stringResource(R.string.settings_value_empty) },
@@ -393,6 +412,7 @@ private fun SettingRow(label: String, value: String, onClick: () -> Unit) {
 @Composable
 private fun SettingsEditor(
     modalidadeActions: ModalidadeActions,
+    pagamentoActions: MetodoPagamentoActions,
     terminalActions: TerminalActions,
     state: SettingsUiState,
     onCancelEdit: () -> Unit,
@@ -427,6 +447,7 @@ private fun SettingsEditor(
     val (onSave, canSave) = when (field) {
         SettingsField.Subdomain -> onSaveSubdomain to true
         SettingsField.Modalidades -> modalidadeActions.onSave to state.canSaveModalidades
+        SettingsField.MetodosPagamento -> pagamentoActions.onSave to state.canSaveMetodosPagamento
         SettingsField.Terminal -> terminalActions.onSave to state.canSaveTerminal
         SettingsField.Porto -> onSavePorto to state.canSavePorto
         SettingsField.Embarcacao -> onSaveEmbarcacao to state.canSaveEmbarcacao
@@ -512,6 +533,11 @@ private fun SettingsEditor(
                     hidroviarioConfigurado = state.hidroviarioConfigurado,
                     terminalConfigurado = state.currentTerminalSlug.isNotEmpty(),
                     onToggle = modalidadeActions.onToggle,
+                )
+                SettingsField.MetodosPagamento -> MetodosPagamentoEditor(
+                    draft = state.metodosPagamentoDraft,
+                    modalidades = state.modalidadesPagamento,
+                    onToggle = pagamentoActions.onToggle,
                 )
                 SettingsField.Terminal -> TerminalEditor(
                     query = state.terminalQuery,
@@ -1019,6 +1045,8 @@ private fun SettingsKeypadSlot(
     TotemAlphaKeypad(
         label = label,
         currentValue = current,
+        // Subdomínio é minúsculo: sem a maiúscula inicial automática.
+        autoCapitalize = field != SettingsKeypadField.Subdomain,
         onChar = onChar,
         onBackspace = onBackspace,
         onClose = onClose,
@@ -1034,6 +1062,7 @@ private fun SettingsKeypadSlot(
 private fun sectionTitleRes(field: SettingsField): Int = when (field) {
     SettingsField.Subdomain -> R.string.settings_section_subdomain
     SettingsField.Modalidades -> R.string.settings_section_modalidades
+    SettingsField.MetodosPagamento -> R.string.settings_section_metodos_pagamento
     SettingsField.Terminal -> R.string.settings_section_terminal
     SettingsField.Porto -> R.string.settings_section_porto
     SettingsField.Embarcacao -> R.string.settings_section_embarcacao
@@ -1046,6 +1075,7 @@ private fun sectionTitleRes(field: SettingsField): Int = when (field) {
 private fun sectionSubtitleRes(field: SettingsField): Int = when (field) {
     SettingsField.Subdomain -> R.string.settings_subdomain_subtitle
     SettingsField.Modalidades -> R.string.settings_modalidades_subtitle
+    SettingsField.MetodosPagamento -> R.string.settings_metodos_pagamento_subtitle
     SettingsField.Terminal -> R.string.settings_terminal_subtitle
     SettingsField.Porto -> R.string.settings_porto_subtitle
     SettingsField.Embarcacao -> R.string.settings_embarcacao_subtitle

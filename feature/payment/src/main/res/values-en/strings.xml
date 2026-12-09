@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="payment_title">Payment</string>
-    <string name="payment_subtitle_route">%1$s → %2$s</string>
     <string name="payment_back">Back</string>
     <string name="payment_creating_order">Creating order…</string>
-    <string name="payment_summary_title">Trip summary</string>
+    <string name="payment_summary_title">Purchase summary</string>
     <string name="payment_summary_date">Date</string>
     <string name="payment_summary_time">Time</string>
     <string name="payment_summary_route">Route</string>
@@ -38,7 +37,7 @@
     <string name="payment_pix_qr_title">Point your bank app here</string>
     <string name="payment_status_waiting">Waiting for payment…</string>
     <string name="payment_status_paid">Purchase approved!</string>
-    <string name="payment_status_expired">Time\'s up. Generate a new PIX.</string>
+    <string name="payment_status_expired">Time\'s up. You have not been charged.</string>
     <string name="payment_timer_label">Expires in %1$s</string>
     <string name="payment_error_create_order">Failed to create the order</string>
     <string name="payment_error_pix">Failed to generate the PIX</string>
@@ -78,4 +77,19 @@
     <string name="payment_waiting_auto_return">Returning in %1$ds…</string>
     <string name="payment_waiting_buy_another">Buy a ticket</string>
     <string name="payment_waiting_await_ticket">Please wait while your ticket prints…</string>
+    <string name="payment_summary_insurance">Travel insurance</string>
+    <string name="payment_summary_service_fee">Service fee</string>
+    <string name="payment_pay_now">Pay now</string>
+    <string name="payment_summary_departure">Departs %1$s</string>
+    <string name="payment_summary_arrival">Arrives %1$s</string>
+    <string name="payment_summary_total_hint">(fees included)</string>
+    <plurals name="payment_summary_tickets">
+        <item quantity="one">%1$d ticket</item>
+        <item quantity="other">%1$d tickets</item>
+    </plurals>
+    <string name="payment_keypad_space">Space</string>
+    <string name="payment_keypad_shift">Shift</string>
+    <string name="payment_cancel_confirm_title">Cancel the payment?</string>
+    <string name="payment_cancel_confirm_message">If you have already paid, please wait for the confirmation on this screen.</string>
+    <string name="payment_cancel_confirm_keep">Keep waiting</string>
 </resources>

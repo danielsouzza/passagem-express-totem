@@ -195,7 +195,7 @@ class SetupWizardViewModel @Inject constructor(
         when (val result = buscarPortos()) {
             is AppResult.Success -> _uiState.update { it.copy(portos = PortosState.Loaded(result.value)) }
             is AppResult.Failure -> _uiState.update {
-                it.copy(portos = PortosState.Error(result.error.message ?: "Erro desconhecido"))
+                it.copy(portos = PortosState.Error(result.error.message ?: "Falha de comunicação com o servidor. Verifique a conexão, o subdomínio e as credenciais da API (detalhes no logcat)."))
             }
         }
     }
@@ -225,7 +225,7 @@ class SetupWizardViewModel @Inject constructor(
             is AppResult.Success ->
                 _uiState.update { it.copy(embarcacoes = EmbarcacoesState.Loaded(result.value)) }
             is AppResult.Failure -> _uiState.update {
-                it.copy(embarcacoes = EmbarcacoesState.Error(result.error.message ?: "Erro desconhecido"))
+                it.copy(embarcacoes = EmbarcacoesState.Error(result.error.message ?: "Falha de comunicação com o servidor. Verifique a conexão, o subdomínio e as credenciais da API (detalhes no logcat)."))
             }
         }
     }
@@ -267,7 +267,7 @@ class SetupWizardViewModel @Inject constructor(
                 is AppResult.Success ->
                     _uiState.update { it.copy(terminais = TerminaisState.Loaded(result.value)) }
                 is AppResult.Failure -> _uiState.update {
-                    it.copy(terminais = TerminaisState.Error(result.error.message ?: "Erro desconhecido"))
+                    it.copy(terminais = TerminaisState.Error(result.error.message ?: "Falha de comunicação com o servidor. Verifique a conexão, o subdomínio e as credenciais da API (detalhes no logcat)."))
                 }
             }
         }

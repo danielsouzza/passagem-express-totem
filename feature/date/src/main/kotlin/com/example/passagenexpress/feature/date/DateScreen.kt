@@ -91,6 +91,7 @@ private fun DateContent(
 ) {
     TotemScreenScaffold(
         step = 2,
+        icon = Icons.Filled.CalendarMonth,
         title = stringRes(R.string.date_question),
         subtitle = stringRes(R.string.date_subhead),
         footer = {

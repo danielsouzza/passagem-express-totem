@@ -8,11 +8,10 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import com.example.passagenexpress.core.domain.model.Modalidade
 import com.example.passagenexpress.feature.bus.navigation.BUS_GRAPH_ROUTE
-import com.example.passagenexpress.feature.bus.navigation.MODAL_CHOICE_ROUTE
 import com.example.passagenexpress.feature.bus.navigation.busGraph
-import com.example.passagenexpress.feature.bus.navigation.modalChoiceScreen
 import com.example.passagenexpress.feature.idle.navigation.IDLE_ROUTE
 import com.example.passagenexpress.feature.idle.navigation.idleScreen
+import com.example.passagenexpress.feature.passenger.navigation.PASSENGER_ROUTE
 import com.example.passagenexpress.feature.passenger.navigation.passengerRoute
 import com.example.passagenexpress.feature.passenger.navigation.passengerScreen
 import com.example.passagenexpress.feature.payment.navigation.paymentRoute
@@ -33,8 +32,6 @@ fun TotemNavHost(
     navController: NavHostController,
     startDestination: String,
     modifier: Modifier = Modifier,
-    /** O que o totem vende — decide pra onde o "Começar" leva. */
-    modalidades: Set<Modalidade> = setOf(Modalidade.Hidroviario),
 ) {
     // Volta ao Idle limpando a pilha da compra (mesmo efeito do botão Início).
     val voltarAoIdle: () -> Unit = {
@@ -63,13 +60,13 @@ fun TotemNavHost(
             },
         )
         idleScreen(
-            onStart = {
-                // Só barco → fluxo hidroviário original (inalterado); só ônibus → fluxo rodoviário;
-                // as duas → pergunta ao cliente.
-                val destino = when {
-                    Modalidade.Hidroviario in modalidades && Modalidade.Rodoviario in modalidades -> MODAL_CHOICE_ROUTE
-                    Modalidade.Rodoviario in modalidades -> BUS_GRAPH_ROUTE
-                    else -> TRIP_ROUTE
+            // A home já resolve a modalidade: com uma só, o "Toque para começar" chega aqui com
+            // ela; com as duas, o card tocado. Barco → lista de viagens; ônibus → busca de destino
+            // (a lista de viagens de ônibus depende de destino + data).
+            onStartModalidade = { modalidade ->
+                val destino = when (modalidade) {
+                    Modalidade.Rodoviario -> BUS_GRAPH_ROUTE
+                    Modalidade.Hidroviario -> TRIP_ROUTE
                 }
                 navController.navigate(destino) {
                     launchSingleTop = true
@@ -86,11 +83,6 @@ fun TotemNavHost(
                     launchSingleTop = true
                 }
             },
-        )
-        modalChoiceScreen(
-            onBoat = { navController.navigate(TRIP_ROUTE) { launchSingleTop = true } },
-            onBus = { navController.navigate(BUS_GRAPH_ROUTE) { launchSingleTop = true } },
-            onBack = { navController.popBackStack() },
         )
         busGraph(
             navController = navController,
@@ -124,8 +116,9 @@ fun TotemNavHost(
         )
         passengerScreen(
             onPassengersCompleted = { completed ->
+                val pedidoId = navController.currentBackStackEntry?.savedStateHandle?.get<Long>(PEDIDO_ID)
                 navController.navigate(
-                    paymentRoute(completed.rawTrechoArg, completed.passageiros, completed.contato)
+                    paymentRoute(completed.rawTrechoArg, completed.passageiros, completed.contato, pedidoId)
                 ) {
                     launchSingleTop = true
                 }
@@ -135,6 +128,11 @@ fun TotemNavHost(
             },
         )
         paymentScreen(
+            onPedidoCriado = { pedidoId ->
+                navController.previousBackStackEntry
+                    ?.takeIf { it.destination.route == PASSENGER_ROUTE }
+                    ?.savedStateHandle?.set(PEDIDO_ID, pedidoId)
+            },
             // Pagamento aprovado: segue pra etapa de impressão dos bilhetes (última do fluxo).
             onPaid = { approved ->
                 navController.navigate(printRoute(approved.pedidoId)) {
@@ -144,6 +142,8 @@ fun TotemNavHost(
             onBack = {
                 navController.popBackStack()
             },
+            // Pix expirado (G2): volta ao Idle limpando a compra.
+            onExpiredExit = voltarAoIdle,
         )
         printScreen(
             // Bilhetes impressos (ou cliente concluiu): limpa a pilha da compra e volta pro Idle.
@@ -158,4 +158,5 @@ fun TotemNavHost(
 }
 
 private const val NAV_TRANSITION_MS = 220
+private const val PEDIDO_ID = "pedidoId"
 

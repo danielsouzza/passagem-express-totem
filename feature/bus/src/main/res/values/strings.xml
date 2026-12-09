@@ -17,24 +17,18 @@
     <string name="bus_calendar_prev">Mês anterior</string>
     <string name="bus_calendar_next">Próximo mês</string>
 
-    <!-- Escolha da modalidade -->
-    <string name="bus_choice_title">Como você quer viajar?</string>
-    <string name="bus_choice_subtitle">Toque na opção desejada.</string>
-    <string name="bus_choice_boat">Barco</string>
-    <string name="bus_choice_boat_desc">Lanchas, ferries e barcos regionais</string>
-    <string name="bus_choice_bus">Ônibus</string>
-    <string name="bus_choice_bus_desc">Viagens rodoviárias para todo o Brasil</string>
-
     <!-- Busca -->
     <string name="bus_search_title">Para onde você vai?</string>
     <string name="bus_dates_title">Quando você vai viajar?</string>
     <string name="bus_search_from">Saindo de %1$s</string>
     <string name="bus_search_destination_label">Destino</string>
     <string name="bus_search_destination_hint">Digite a cidade de destino</string>
-    <string name="bus_search_min_chars">Digite ao menos 3 letras da cidade de destino.</string>
+    <string name="bus_search_min_chars">Digite ao menos 3 letras da cidade.</string>
     <string name="bus_search_loading">Buscando destinos…</string>
     <string name="bus_search_empty">Nenhum destino encontrado. Confira o nome da cidade.</string>
-    <string name="bus_search_error_title">Não foi possível buscar os destinos</string>
+    <string name="bus_search_empty_title">Nenhum resultado para “%1$s”</string>
+    <string name="bus_search_empty_hint">Confira o nome da cidade e tente de novo.</string>
+    <string name="bus_search_error_title">Não conseguimos buscar agora</string>
     <string name="bus_terminal_all">Todos os terminais de %1$s - %2$s</string>
     <string name="bus_one_way">Somente ida</string>
     <string name="bus_round_trip">Ida e volta</string>
@@ -53,7 +47,6 @@
     <string name="bus_prev_day">Dia anterior</string>
     <string name="bus_next_day">Próximo dia</string>
     <string name="bus_connection">Com conexão</string>
-    <string name="bus_seats_left">%1$d lugares livres</string>
     <string name="bus_label_departure">Saída</string>
     <string name="bus_label_arrival">Chegada</string>
     <string name="bus_label_duration">Duração</string>
@@ -100,6 +93,7 @@
     <string name="bus_error_cpf">CPF inválido</string>
     <string name="bus_error_document">Documento inválido</string>
     <string name="bus_error_name">Informe nome e sobrenome, só com letras</string>
+    <string name="bus_error_name_long">Nome muito longo (máximo de 60 caracteres)</string>
     <string name="bus_error_date">Data inválida</string>
     <string name="bus_error_phone">Telefone inválido (com DDD)</string>
     <string name="bus_error_email">E-mail inválido</string>
@@ -126,6 +120,8 @@
     <string name="bus_payment_confirmed">Pagamento confirmado!</string>
     <string name="bus_payment_error_title">Não foi possível gerar o pagamento</string>
     <string name="bus_payment_error_message">Tente novamente. Se o problema continuar, procure o atendimento.</string>
+    <string name="bus_payment_refused_title">Pagamento recusado</string>
+    <string name="bus_payment_refused_message">O pagamento não foi autorizado. Tente novamente ou use outra forma de pagamento.</string>
     <string name="bus_seat_lost_title">Uma poltrona ficou indisponível</string>
     <string name="bus_seat_lost_message">Outra pessoa garantiu uma das poltronas antes do pagamento. Escolha novamente.</string>
     <string name="bus_choose_seats_again">Escolher novamente</string>
@@ -163,4 +159,37 @@
     <string name="bus_modal_phone_of">Informe o celular do %1$s</string>
     <string name="bus_modal_birth_of">Informe a data de nascimento do %1$s</string>
     <string name="bus_modal_email_of">Informe o e-mail do %1$s</string>
+    <plurals name="bus_seats_left">
+        <item quantity="one">%1$d lugar livre</item>
+        <item quantity="other">%1$d lugares livres</item>
+    </plurals>
+    <string name="bus_pay_now">Pagar agora</string>
+    <string name="bus_print_sent_title">Passagem enviada para o seu telefone e e-mail</string>
+    <string name="bus_print_no_printer">Impressão não realizada: nenhuma impressora conectada.</string>
+    <string name="bus_search_form_subtitle">Escolha a origem, o destino e a data da viagem.</string>
+    <string name="bus_search_origin_label">Origem</string>
+    <string name="bus_search_origin_placeholder">Toque para escolher a origem</string>
+    <string name="bus_search_destination_placeholder">Toque para escolher o destino</string>
+    <string name="bus_search_origin_hint">Digite a cidade de origem</string>
+    <string name="bus_search_origin_suggested">Sugestão deste totem</string>
+    <string name="bus_search_pick_origin_title">De onde você vai sair?</string>
+    <string name="bus_search_pick_destination_title">Para onde você vai?</string>
+    <string name="bus_search_swap">Inverter origem e destino</string>
+    <string name="bus_search_remove">Remover</string>
+    <string name="bus_search_same_place">A origem e o destino precisam ser diferentes.</string>
+    <string name="bus_today">Hoje</string>
+    <string name="bus_tomorrow">Amanhã</string>
+    <!-- Restyle (padrão do barco) -->
+    <string name="bus_vehicle_fallback">Ônibus</string>
+    <string name="bus_label_arrival_expected">Chegada prevista</string>
+    <string name="bus_summary_departure">Saída %1$s</string>
+    <string name="bus_summary_arrival">Chegada %1$s</string>
+    <string name="bus_summary_fee">Taxa de conveniência</string>
+    <string name="bus_total_hint">(taxa de conveniência inclusa)</string>
+    <plurals name="bus_summary_tickets">
+        <item quantity="one">%1$d passagem</item>
+        <item quantity="other">%1$d passagens</item>
+    </plurals>
+    <string name="bus_method_pix">Pix</string>
+    <string name="bus_method_pix_hint">QR Code ou Copia e Cola</string>
 </resources>

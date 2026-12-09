@@ -4,12 +4,16 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.passagenexpress.core.common.result.AppResult
+import com.example.passagenexpress.core.common.result.UserMessage
+import com.example.passagenexpress.core.domain.model.MetodoPagamento
+import com.example.passagenexpress.core.domain.model.Modalidade
 import com.example.passagenexpress.core.domain.model.onibus.ItemPedidoOnibus
 import com.example.passagenexpress.core.domain.model.onibus.NovoPedidoOnibus
 import com.example.passagenexpress.core.domain.model.onibus.PassageiroOnibus
 import com.example.passagenexpress.core.domain.model.onibus.PixOnibus
 import com.example.passagenexpress.core.domain.model.onibus.StatusPedidoOnibus
 import com.example.passagenexpress.core.domain.model.onibus.TipoDocOnibus
+import com.example.passagenexpress.core.domain.usecase.ObservarTotemConfigUseCase
 import com.example.passagenexpress.core.domain.usecase.onibus.CriarPedidoOnibusUseCase
 import com.example.passagenexpress.core.domain.usecase.onibus.GerarPixOnibusUseCase
 import com.example.passagenexpress.core.domain.usecase.onibus.ObterStatusPedidoOnibusUseCase
@@ -23,6 +27,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -51,6 +56,11 @@ data class BusPaymentUiState(
     val cpfPagador: String = "",
     val cpfErro: Boolean = false,
     val pedidoId: Long? = null,
+    /**
+     * Meios liberados em Configurações para o ônibus (nunca vazio). Hoje o fluxo só gera Pix, então
+     * é sempre `{Pix}` e não há seletor — o Pix já é o meio escolhido.
+     */
+    val metodosDisponiveis: Set<MetodoPagamento> = MetodoPagamento.suportados(Modalidade.Rodoviario),
 )
 
 @HiltViewModel
@@ -59,6 +69,7 @@ class BusPaymentViewModel @Inject constructor(
     private val criarPedido: CriarPedidoOnibusUseCase,
     private val gerarPix: GerarPixOnibusUseCase,
     private val obterStatus: ObterStatusPedidoOnibusUseCase,
+    private val observarTotemConfig: ObservarTotemConfigUseCase,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(BusPaymentUiState(resumo = session.value))
@@ -72,6 +83,7 @@ class BusPaymentViewModel @Inject constructor(
 
     private fun iniciar() {
         viewModelScope.launch {
+            carregarMetodosPagamento()
             val pedidoId = session.value.pedidoId ?: run {
                 _uiState.update { it.copy(stage = PagamentoStage.CriandoPedido) }
                 // Sessão incompleta (não deveria acontecer) vira erro na tela, nunca crash.
@@ -100,6 +112,16 @@ class BusPaymentViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Lê os meios ligados para o ônibus. Falha ao ler a config não trava a venda: fica o padrão.
+     * Quando o fluxo ganhar cartão, é aqui que o meio único é pré-selecionado.
+     */
+    private suspend fun carregarMetodosPagamento() {
+        val metodos = runCatching { observarTotemConfig().first().metodosPagamento(Modalidade.Rodoviario) }
+            .getOrDefault(MetodoPagamento.suportados(Modalidade.Rodoviario))
+        _uiState.update { it.copy(metodosDisponiveis = metodos) }
+    }
+
     /** 1º passageiro com CPF; se nenhum tiver, o CPF digitado na tela. */
     private fun cpfDoPagador(): String? =
         session.value.passageiros.firstOrNull { it.tipoDoc == TipoDocOnibus.Cpf }?.documento
@@ -112,6 +134,11 @@ class BusPaymentViewModel @Inject constructor(
     }
 
     fun onCpfBackspace() = _uiState.update { it.copy(cpfPagador = it.cpfPagador.dropLast(1), cpfErro = false) }
+
+    /** "Concluído" do teclado: só valida o CPF (o Pix sai pelo "Pagar agora"). */
+    fun onCpfValidar() {
+        if (!cpfValido(_uiState.value.cpfPagador)) _uiState.update { it.copy(cpfErro = true) }
+    }
 
     fun onCpfConfirm() {
         val s = _uiState.value
@@ -201,7 +228,7 @@ class BusPaymentViewModel @Inject constructor(
     private fun falhar(mensagem: String) {
         val falha = when {
             mensagem.contains("indisponível", ignoreCase = true) -> FalhaPagamento.AssentoIndisponivel
-            mensagem.contains("recusado", ignoreCase = true) || mensagem.contains("antifraude", ignoreCase = true) ->
+            UserMessage.ehRecusaDePagamento(mensagem) || mensagem.contains("antifraude", ignoreCase = true) ->
                 FalhaPagamento.Recusado
             else -> FalhaPagamento.Generica
         }

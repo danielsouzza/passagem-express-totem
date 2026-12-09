@@ -3,7 +3,6 @@ package com.example.passagenexpress.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.passagenexpress.core.domain.model.AppLanguage
-import com.example.passagenexpress.core.domain.model.Modalidade
 import com.example.passagenexpress.core.domain.usecase.ObservarTotemConfigUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,14 +29,6 @@ class TotemRootViewModel @Inject constructor(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
             initialValue = RootDestination.Loading,
-        )
-
-    val modalidades: StateFlow<Set<Modalidade>> = config
-        .map { it.modalidades }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.Eagerly,
-            initialValue = setOf(Modalidade.Hidroviario),
         )
 
     val language: StateFlow<AppLanguage> = config

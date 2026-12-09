@@ -1,7 +1,6 @@
 package com.example.passagenexpress.feature.bus.seats
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,15 +14,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DirectionsBus
-import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,18 +31,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.passagenexpress.core.designsystem.component.TotemErrorState
 import com.example.passagenexpress.core.designsystem.component.TotemLoading
 import com.example.passagenexpress.core.designsystem.component.TotemPrimaryButton
 import com.example.passagenexpress.core.designsystem.component.TotemScreenScaffold
+import com.example.passagenexpress.core.designsystem.component.TotemScrollFadeColumn
 import com.example.passagenexpress.core.designsystem.component.TotemSecondaryButton
 import com.example.passagenexpress.core.designsystem.theme.TotemPalette
 import com.example.passagenexpress.core.designsystem.theme.TotemTheme
@@ -55,13 +49,13 @@ import com.example.passagenexpress.core.domain.model.onibus.AssentoOnibus
 import com.example.passagenexpress.core.domain.model.onibus.PrecoOnibus
 import com.example.passagenexpress.feature.bus.R
 import com.example.passagenexpress.feature.bus.search.TOTAL_STEPS
+import com.example.passagenexpress.feature.bus.ui.BusTripInfoBanner
 import com.example.passagenexpress.feature.bus.ui.formatMoney
-import com.example.passagenexpress.feature.bus.ui.formatShortDate
-import com.example.passagenexpress.feature.bus.ui.formatTime
 
 /**
- * Poltronas do ônibus — mesmo layout da tela de cômodos do barco (`RoomScreen`): banner da viagem,
- * legenda e grade vertical de poltronas (frente do ônibus no topo), rodapé Voltar/Continuar.
+ * Poltronas do ônibus — mesmo layout da tela de cômodos do barco (`RoomScreen`): orientação no
+ * subtítulo, banner da viagem, legenda e grade vertical de poltronas (frente do ônibus no topo),
+ * rodapé Voltar/Continuar.
  */
 @Composable
 fun BusSeatsScreen(
@@ -81,10 +75,15 @@ fun BusSeatsScreen(
     BackHandler(enabled = state.pernaIndex > 0) { viewModel.onBackPerna() }
 
     val ultimaPerna = state.pernaIndex + 1 >= state.totalPernas
+    // Orientação no subtítulo, como o "Selecione o tipo e a quantidade…" dos cômodos do barco.
+    val dica = state.quantidadeExigida?.let { stringResource(R.string.bus_seats_pick_exact, it) }
+        ?: stringResource(R.string.bus_seats_pick_free, BusSeatsViewModel.MAX_ASSENTOS)
     TotemScreenScaffold(
         step = 3,
+        icon = Icons.Filled.EventSeat,
         totalSteps = TOTAL_STEPS,
         title = stringResource(R.string.bus_seats_title),
+        subtitle = dica,
         footer = {
             TotemSecondaryButton(
                 text = stringResource(R.string.bus_back),
@@ -123,31 +122,25 @@ fun BusSeatsScreen(
             else -> {
                 val assentos = (state.mapa as MapaState.Loaded).assentos
                 val meus = state.bloqueadas[state.pernaIndex].orEmpty().map { it.label }.toSet()
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState()),
+                TotemScrollFadeColumn(
+                    modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space16),
                 ) {
-                    TripInfoBanner(
+                    BusTripInfoBanner(
                         empresa = state.viagem?.empresaNome.orEmpty(),
                         classe = state.viagem?.classe.orEmpty(),
                         origem = perna.origemNome,
                         destino = perna.destinoNome,
-                        data = formatShortDate(perna.saida.toLocalDate()),
-                        hora = formatTime(perna.saida),
+                        saida = perna.saida,
+                        // A chegada/duração da viagem só valem pra perna final / viagem direta.
+                        chegada = if (ultimaPerna) state.viagem?.chegada else null,
+                        duracao = if (state.totalPernas == 1) state.viagem?.duracao else null,
                     )
                     if (state.totalPernas > 1) {
-                        Text(
-                            text = stringResource(R.string.bus_leg_of, state.pernaIndex + 1, state.totalPernas),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = TotemPalette.WarningDark,
-                            modifier = Modifier.fillMaxWidth(),
-                            textAlign = TextAlign.Center,
-                        )
+                        LegPill(text = stringResource(R.string.bus_leg_of, state.pernaIndex + 1, state.totalPernas))
                     }
                     Legend()
-                    SelectionHint(state, assentos)
+                    SelectionSummary(state, assentos)
                     SeatGrid(
                         assentos = assentos,
                         selecionados = state.selecionados.toSet(),
@@ -167,34 +160,40 @@ fun BusSeatsScreen(
     }
 }
 
-/** "Escolha 2 poltronas · Selecionadas: 12, 20 · R$ …" — orientação + total parcial. */
+/** Perna atual da conexão ("Trecho 1 de 2") — pílula no mesmo tom da tag de conexão da lista. */
 @Composable
-private fun SelectionHint(state: BusSeatsUiState, assentos: List<AssentoOnibus>) {
-    val preco = assentos.associate { it.label to it.valor }
-    val dica = state.quantidadeExigida?.let { stringResource(R.string.bus_seats_pick_exact, it) }
-        ?: stringResource(R.string.bus_seats_pick_free, BusSeatsViewModel.MAX_ASSENTOS)
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(text = dica, style = MaterialTheme.typography.bodyLarge, color = TotemPalette.InkMuted, textAlign = TextAlign.Center)
-        if (state.selecionados.isNotEmpty()) {
-            val total = PrecoOnibus.arredondar(state.selecionados.sumOf { PrecoOnibus.comTaxa(preco[it] ?: 0.0) })
+private fun LegPill(text: String) {
+    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Surface(color = TotemPalette.WarningLight, shape = RoundedCornerShape(TotemTheme.dimens.radiusPill)) {
             Text(
-                text = stringResource(R.string.bus_seats_selected_summary, state.selecionados.joinToString(), formatMoney(total)),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = TotemPalette.Accent,
-                textAlign = TextAlign.Center,
+                text = text,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = TotemPalette.WarningDark,
+                modifier = Modifier.padding(horizontal = TotemTheme.dimens.space16, vertical = TotemTheme.dimens.space8),
             )
         }
     }
 }
 
+/** "Poltronas 12, 20 · R$ …" — total parcial das escolhidas (a orientação fica no subtítulo). */
+@Composable
+private fun SelectionSummary(state: BusSeatsUiState, assentos: List<AssentoOnibus>) {
+    if (state.selecionados.isEmpty()) return
+    val preco = assentos.associate { it.label to it.valor }
+    val total = PrecoOnibus.arredondar(state.selecionados.sumOf { PrecoOnibus.comTaxa(preco[it] ?: 0.0) })
+    Text(
+        text = stringResource(R.string.bus_seats_selected_summary, state.selecionados.joinToString(), formatMoney(total)),
+        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+        color = TotemPalette.Accent,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
 // Mesmas cores da legenda do barco (RoomScreen.LegendColors).
 private object LegendColors {
     val Free = Color(0xFF22C55E)
-    val Selected = Color(0xFF3B82F6)
+    val Selected = TotemPalette.Accent
     val Unavailable = Color(0xFF9CA3AF)
     val Empty = Color(0xFFE5E7EB)
 }
@@ -313,98 +312,6 @@ private fun SeatChip(
                     color = TotemPalette.Paper,
                 )
             }
-        }
-    }
-}
-
-/** Banner da viagem — mesmo visual do `TripInfoBanner` do barco, com dados do ônibus. */
-@Composable
-private fun TripInfoBanner(empresa: String, classe: String, origem: String, destino: String, data: String, hora: String) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = TotemPalette.Paper,
-        shape = RoundedCornerShape(TotemTheme.dimens.radiusLg),
-        border = BorderStroke(1.5.dp, TotemPalette.Hairline),
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = TotemTheme.dimens.space20, vertical = TotemTheme.dimens.space16),
-            verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space16),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space16),
-            ) {
-                Surface(
-                    color = TotemPalette.AccentTint,
-                    contentColor = TotemPalette.Accent,
-                    shape = RoundedCornerShape(TotemTheme.dimens.radiusSm),
-                    modifier = Modifier.size(56.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.DirectionsBus, contentDescription = null, modifier = Modifier.size(28.dp))
-                    }
-                }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = empresa,
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
-                        color = TotemPalette.Ink,
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = classe.uppercase(),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp),
-                        color = TotemPalette.InkMuted,
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space12),
-            ) {
-                Text(
-                    text = origem.uppercase(),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = 0.4.sp),
-                    color = TotemPalette.Ink,
-                    modifier = Modifier.weight(1f),
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                )
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = TotemPalette.Accent, modifier = Modifier.size(22.dp))
-                Text(
-                    text = destino.uppercase(),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = 0.4.sp),
-                    color = TotemPalette.Ink,
-                    modifier = Modifier.weight(1f),
-                    textAlign = TextAlign.Start,
-                    maxLines = 1,
-                )
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space12)) {
-                InfoPill(Icons.Filled.CalendarToday, data, Modifier.weight(1f))
-                InfoPill(Icons.Filled.Schedule, hora, Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-@Composable
-private fun InfoPill(icon: ImageVector, label: String, modifier: Modifier = Modifier) {
-    Surface(color = TotemPalette.AccentTint, shape = RoundedCornerShape(TotemTheme.dimens.radiusPill), modifier = modifier) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        ) {
-            Icon(icon, null, tint = TotemPalette.Accent, modifier = Modifier.size(18.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp),
-                color = TotemPalette.Ink,
-                maxLines = 1,
-            )
         }
     }
 }

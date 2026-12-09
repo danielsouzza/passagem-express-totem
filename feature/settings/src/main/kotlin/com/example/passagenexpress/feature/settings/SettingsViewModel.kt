@@ -14,6 +14,7 @@ import com.example.passagenexpress.core.domain.usecase.BuscarPortosUseCase
 import com.example.passagenexpress.core.domain.usecase.ListarImpressorasUseCase
 import com.example.passagenexpress.core.domain.usecase.SincronizarTemaUseCase
 import com.example.passagenexpress.core.domain.usecase.TestarImpressaoUseCase
+import com.example.passagenexpress.core.domain.model.MetodoPagamento
 import com.example.passagenexpress.core.domain.model.Modalidade
 import com.example.passagenexpress.core.domain.model.onibus.LocalOnibus
 import com.example.passagenexpress.core.domain.usecase.onibus.BuscarTerminaisUseCase
@@ -64,6 +65,7 @@ class SettingsViewModel @Inject constructor(
                         currentModalidades = config.modalidades,
                         currentTerminalSlug = config.terminalSlug,
                         currentTerminalNome = config.terminalNome,
+                        currentMetodosPagamento = Modalidade.entries.associateWith { m -> config.metodosPagamento(m) },
                     )
                 }
             }
@@ -154,7 +156,7 @@ class SettingsViewModel @Inject constructor(
             is AppResult.Success ->
                 _uiState.update { it.copy(embarcacoes = EmbarcacoesState.Loaded(result.value)) }
             is AppResult.Failure -> _uiState.update {
-                it.copy(embarcacoes = EmbarcacoesState.Error(result.error.message ?: "Erro desconhecido"))
+                it.copy(embarcacoes = EmbarcacoesState.Error(result.error.message ?: "Falha de comunicação com o servidor. Verifique a conexão, o subdomínio e as credenciais da API (detalhes no logcat)."))
             }
         }
     }
@@ -207,6 +209,40 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    // --- Meios de pagamento ----------------------------------------------
+
+    fun onEditMetodosPagamento() {
+        _uiState.update {
+            it.copy(
+                editing = SettingsField.MetodosPagamento,
+                metodosPagamentoDraft = it.currentMetodosPagamento,
+                keypadField = null,
+                savedNotice = null,
+            )
+        }
+    }
+
+    /** Liga/desliga um meio na modalidade; o último meio ligado não desliga (ver `MetodoPagamento.alternar`). */
+    fun onMetodoPagamentoToggled(modalidade: Modalidade, metodo: MetodoPagamento) {
+        _uiState.update { state ->
+            val atuais = state.metodosPagamentoDraft[modalidade] ?: MetodoPagamento.suportados(modalidade)
+            val novos = MetodoPagamento.alternar(modalidade, atuais, metodo)
+            state.copy(metodosPagamentoDraft = state.metodosPagamentoDraft + (modalidade to novos))
+        }
+    }
+
+    fun onSaveMetodosPagamento() {
+        val state = _uiState.value
+        if (!state.canSaveMetodosPagamento) return
+        viewModelScope.launch {
+            // Grava só as modalidades que o totem vende (as exibidas no editor).
+            totemConfigRepository.setMetodosPagamento(
+                state.metodosPagamentoDraft.filterKeys { it in state.modalidadesPagamento },
+            )
+            _uiState.update { it.copy(editing = null, savedNotice = SettingsField.MetodosPagamento) }
+        }
+    }
+
     // --- Terminal rodoviário ----------------------------------------------
 
     fun onEditTerminal() {
@@ -253,7 +289,7 @@ class SettingsViewModel @Inject constructor(
                 is AppResult.Success ->
                     _uiState.update { it.copy(terminais = SettingsTerminaisState.Loaded(result.value)) }
                 is AppResult.Failure -> _uiState.update {
-                    it.copy(terminais = SettingsTerminaisState.Error(result.error.message ?: "Erro desconhecido"))
+                    it.copy(terminais = SettingsTerminaisState.Error(result.error.message ?: "Falha de comunicação com o servidor. Verifique a conexão, o subdomínio e as credenciais da API (detalhes no logcat)."))
                 }
             }
         }
@@ -420,7 +456,7 @@ class SettingsViewModel @Inject constructor(
         when (val result = buscarPortos()) {
             is AppResult.Success -> _uiState.update { it.copy(portos = PortosState.Loaded(result.value)) }
             is AppResult.Failure -> _uiState.update {
-                it.copy(portos = PortosState.Error(result.error.message ?: "Erro desconhecido"))
+                it.copy(portos = PortosState.Error(result.error.message ?: "Falha de comunicação com o servidor. Verifique a conexão, o subdomínio e as credenciais da API (detalhes no logcat)."))
             }
         }
     }

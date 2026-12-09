@@ -17,12 +17,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import javax.inject.Inject
+import com.example.passagenexpress.core.domain.validation.Cpf
+import com.example.passagenexpress.core.domain.validation.NomePassageiro
 
 /** Campo do passageiro — também é o passo do modal guiado (mesma ordem do fluxo de barco). */
 enum class CampoPassageiro { Documento, Nome, Telefone, Nascimento, Email }
 
 /** Erros de validação por campo (chaves de string resolvidas na tela). */
-enum class ErroCampo { Obrigatorio, CpfInvalido, DocumentoInvalido, NomeInvalido, DataInvalida, TelefoneInvalido, EmailInvalido }
+enum class ErroCampo { Obrigatorio, CpfInvalido, DocumentoInvalido, NomeInvalido, NomeLongo, DataInvalida, TelefoneInvalido, EmailInvalido }
 
 data class PassageiroOnibusForm(
     /** Poltrona deste passageiro (exibição). */
@@ -170,7 +172,7 @@ class BusPassengersViewModel @Inject constructor(
         }
         val passageiros = s.forms.map { form ->
             PassageiroOnibus(
-                nome = form.nome.trim().replace(Regex("\\s+"), " "),
+                nome = NomePassageiro.normalizar(form.nome),
                 tipoDoc = form.tipoDoc,
                 documento = form.documento,
                 nascimento = parseNascimento(form.nascimento)!!,
@@ -209,7 +211,7 @@ class BusPassengersViewModel @Inject constructor(
                     if (!permitido || f.documento.length >= maxDoc(f.tipoDoc)) f
                     else f.copy(documento = f.documento + c.uppercaseChar())
                 }
-                CampoPassageiro.Nome -> if (f.nome.length >= 80) f else f.copy(nome = f.nome + c)
+                CampoPassageiro.Nome -> if (!NomePassageiro.podeDigitar(f.nome, c)) f else f.copy(nome = f.nome + c)
                 CampoPassageiro.Telefone -> if (!c.isDigit() || f.telefone.length >= 11) f else f.copy(telefone = f.telefone + c)
                 CampoPassageiro.Nascimento -> if (!c.isDigit() || f.nascimento.length >= 8) f else f.copy(nascimento = f.nascimento + c)
                 CampoPassageiro.Email -> if (c == ' ' || f.email.length >= 120) f else f.copy(email = f.email + c.lowercaseChar())
@@ -285,7 +287,7 @@ class BusPassengersViewModel @Inject constructor(
     private fun validar(campo: CampoPassageiro, f: PassageiroOnibusForm, contato: Boolean): ErroCampo? = when (campo) {
         CampoPassageiro.Documento -> when {
             f.documento.isBlank() -> ErroCampo.Obrigatorio
-            f.tipoDoc == TipoDocOnibus.Cpf && !cpfValido(f.documento) -> ErroCampo.CpfInvalido
+            f.tipoDoc == TipoDocOnibus.Cpf && !Cpf.valido(f.documento) -> ErroCampo.CpfInvalido
             f.tipoDoc == TipoDocOnibus.Rg && f.documento.length !in 5..15 -> ErroCampo.DocumentoInvalido
             f.tipoDoc == TipoDocOnibus.Passaporte && f.documento.length !in 6..20 -> ErroCampo.DocumentoInvalido
             f.tipoDoc == TipoDocOnibus.Cnh && f.documento.length != 11 -> ErroCampo.DocumentoInvalido
@@ -310,13 +312,12 @@ class BusPassengersViewModel @Inject constructor(
         }
     }
 
-    private fun nomeErro(nome: String): ErroCampo? {
-        val limpo = nome.trim().replace(Regex("\\s+"), " ")
-        if (limpo.isEmpty()) return ErroCampo.Obrigatorio
-        // Regra do site: só letras, ao menos 2 palavras e 5 caracteres.
-        val soLetras = limpo.all { it.isLetter() || it == ' ' || it == '\'' || it == '-' }
-        val palavras = limpo.split(' ').count { it.isNotBlank() }
-        return if (!soLetras || palavras < 2 || limpo.length < 5) ErroCampo.NomeInvalido else null
+    /** Regra única de nome (core/domain): nome e sobrenome, só letras, até 60 caracteres. */
+    private fun nomeErro(nome: String): ErroCampo? = when (NomePassageiro.validar(nome)) {
+        null -> null
+        NomePassageiro.Erro.Obrigatorio -> ErroCampo.Obrigatorio
+        NomePassageiro.Erro.Invalido -> ErroCampo.NomeInvalido
+        NomePassageiro.Erro.Longo -> ErroCampo.NomeLongo
     }
 
     private fun editarAtivo(transform: (PassageiroOnibusForm) -> PassageiroOnibusForm) {
@@ -356,11 +357,5 @@ internal fun parseNascimento(digits: String): LocalDate? {
     return date.takeIf { !it.isAfter(hoje) && it.isAfter(hoje.minusYears(120)) }
 }
 
-/** Dígitos verificadores do CPF (mesma regra do `validarCPF` do site). */
-internal fun cpfValido(cpf: String): Boolean {
-    if (cpf.length != 11 || !cpf.all(Char::isDigit) || cpf.all { it == cpf[0] }) return false
-    val n = cpf.map { it - '0' }
-    val d1 = (0 until 9).sumOf { n[it] * (10 - it) }.let { (it * 10 % 11) % 10 }
-    val d2 = (0 until 10).sumOf { n[it] * (11 - it) }.let { (it * 10 % 11) % 10 }
-    return d1 == n[9] && d2 == n[10]
-}
+/** Dígitos verificadores do CPF — delega para a regra única do core/domain ([Cpf.valido]). */
+internal fun cpfValido(cpf: String): Boolean = Cpf.valido(cpf)

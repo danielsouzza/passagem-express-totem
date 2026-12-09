@@ -7,10 +7,13 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -503,9 +507,13 @@ private fun ModalidadeStep(
     onToggle: (Modalidade) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space16)) {
+        // Larguras iguais (weight) e mesma altura: a linha mede o card mais alto (IntrinsicSize.Min)
+        // e os dois preenchem essa altura.
         Row(
             horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space20),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
         ) {
             ModalidadeCard(
                 icon = Icons.Filled.DirectionsBoat,
@@ -513,7 +521,9 @@ private fun ModalidadeStep(
                 description = stringRes(R.string.setup_modalidade_hidro_desc),
                 selected = Modalidade.Hidroviario in selected,
                 onClick = { onToggle(Modalidade.Hidroviario) },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
             )
             ModalidadeCard(
                 icon = Icons.Filled.DirectionsBus,
@@ -521,7 +531,9 @@ private fun ModalidadeStep(
                 description = stringRes(R.string.setup_modalidade_rodo_desc),
                 selected = Modalidade.Rodoviario in selected,
                 onClick = { onToggle(Modalidade.Rodoviario) },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
             )
         }
         if (selected.isEmpty()) {
@@ -544,9 +556,10 @@ private fun ModalidadeCard(
     modifier: Modifier = Modifier,
 ) {
     TotemCard(modifier = modifier, selected = selected, onClick = onClick) {
+        // fillMaxSize: com a altura da linha fixada, o conteúdo centraliza na altura do card mais alto.
         Row(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .padding(TotemTheme.dimens.space24),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space16),
@@ -562,11 +575,15 @@ private fun ModalidadeCard(
                     text = title,
                     style = MaterialTheme.typography.headlineSmall,
                     color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = description,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Icon(
@@ -1011,6 +1028,8 @@ private fun SetupKeypadSlot(
     TotemAlphaKeypad(
         label = label,
         currentValue = current,
+        // Subdomínio é minúsculo: sem a maiúscula inicial automática.
+        autoCapitalize = field != SetupKeypadField.Subdomain,
         onChar = onChar,
         onBackspace = onBackspace,
         onClose = onClose,

@@ -74,7 +74,7 @@
     <string name="settings_section_modalidades">Sales modes</string>
     <string name="settings_modalidades_subtitle">What this totem sells. With both enabled, customers pick boat or bus when they tap Start.</string>
     <string name="settings_modalidade_hidro">Waterway</string>
-    <string name="settings_modalidade_hidro_desc">Boat, speedboat and ferry tickets</string>
+    <string name="settings_modalidade_hidro_desc">Boat, speedboat and ferry boat tickets</string>
     <string name="settings_modalidade_rodo">Road</string>
     <string name="settings_modalidade_rodo_desc">Bus tickets</string>
     <string name="settings_modalidade_min">Select at least one mode.</string>
@@ -90,4 +90,12 @@
     <string name="settings_terminal_error_title">Could not load terminals</string>
     <string name="settings_terminal_all">All terminals in %1$s - %2$s</string>
     <string name="settings_terminal_selected">Selected terminal: %1$s</string>
+    <string name="settings_section_metodos_pagamento">Payment methods</string>
+    <string name="settings_metodos_pagamento_subtitle">Choose how customers can pay in each mode this kiosk sells.</string>
+    <string name="settings_metodo_pix">Pix</string>
+    <string name="settings_metodo_pix_desc">QR code paid with the bank app</string>
+    <string name="settings_metodo_cartao">Card</string>
+    <string name="settings_metodo_cartao_desc">Credit or debit on the card machine</string>
+    <string name="settings_metodo_min">At least one payment method stays active in each mode.</string>
+    <string name="settings_metodo_unico_suportado">For now, this mode only accepts %1$s.</string>
 </resources>

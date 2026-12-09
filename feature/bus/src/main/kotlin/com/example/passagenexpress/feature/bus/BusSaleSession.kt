@@ -85,14 +85,21 @@ class BusSaleSession @Inject constructor(
 
     val value: BusSaleState get() = _state.value
 
-    fun iniciar(origem: LocalOnibus) {
+    /** [origem] = sugestão do totem (terminal configurado); null quando não há terminal configurado. */
+    fun iniciar(origem: LocalOnibus?) {
         liberarTudo()
         _state.value = BusSaleState(origem = origem)
     }
 
-    fun setBusca(destino: LocalOnibus, idaEVolta: Boolean, dataIda: LocalDate, dataVolta: LocalDate?) {
+    fun setBusca(
+        origem: LocalOnibus,
+        destino: LocalOnibus,
+        idaEVolta: Boolean,
+        dataIda: LocalDate,
+        dataVolta: LocalDate?,
+    ) {
         val atual = _state.value
-        val mudouRota = atual.destino?.slug != destino.slug
+        val mudouRota = atual.origem?.slug != origem.slug || atual.destino?.slug != destino.slug
         val mudouIda = mudouRota || atual.dataIda != dataIda
         val mudouVolta = mudouRota || !idaEVolta || atual.dataVolta != dataVolta
         // Busca diferente invalida as seleções feitas com a busca anterior.
@@ -100,6 +107,7 @@ class BusSaleSession @Inject constructor(
         if (mudouVolta) liberar(Sentido.Volta)
         _state.update {
             it.copy(
+                origem = origem,
                 destino = destino,
                 idaEVolta = idaEVolta,
                 dataIda = dataIda,

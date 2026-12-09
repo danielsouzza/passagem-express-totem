@@ -1,9 +1,24 @@
 package com.example.passagenexpress.feature.payment
 
+import androidx.compose.material.icons.filled.Payments
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.DirectionsBoat
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import com.example.passagenexpress.core.domain.model.EmbarcacaoCategoria
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,7 +30,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -25,33 +39,34 @@ import androidx.compose.material.icons.filled.Pix
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.passagenexpress.core.designsystem.component.InactivityRule
+import com.example.passagenexpress.core.designsystem.component.TotemAlphaKeypad
 import com.example.passagenexpress.core.designsystem.component.TotemErrorState
+import com.example.passagenexpress.core.designsystem.component.TotemInputField
+import com.example.passagenexpress.core.designsystem.component.TotemNumericKeypad
+import com.example.passagenexpress.core.designsystem.component.TotemInactivityRule
 import com.example.passagenexpress.core.designsystem.component.TotemLoading
 import com.example.passagenexpress.core.designsystem.component.TotemPrimaryButton
 import com.example.passagenexpress.core.designsystem.component.TotemScreenScaffold
+import com.example.passagenexpress.core.designsystem.component.TotemScrollFadeColumn
 import com.example.passagenexpress.core.designsystem.component.TotemSecondaryButton
 import com.example.passagenexpress.core.designsystem.theme.TotemPalette
 import com.example.passagenexpress.core.designsystem.theme.TotemTheme
-import com.example.passagenexpress.feature.passenger.ui.NumericKeypad
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -59,9 +74,15 @@ import java.util.Locale
 fun PaymentScreen(
     onPaid: (PaymentApproved) -> Unit,
     onBack: () -> Unit,
+    onPedidoCriado: (Long) -> Unit = {},
+    onExpiredExit: () -> Unit = onBack,
     viewModel: PaymentViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val pedidoId = state.pedido?.id
+    LaunchedEffect(pedidoId) {
+        pedidoId?.let(onPedidoCriado)
+    }
     val approved = state.paymentApproved
     // Pagamento aprovado: mostra "Compra aprovada! Aguarde seu bilhete" por um instante e
     // segue automaticamente pra etapa de impressão (sem countdown e sem botão aqui — o
@@ -70,6 +91,15 @@ fun PaymentScreen(
         if (approved == null) return@LaunchedEffect
         kotlinx.coroutines.delay(SUCCESS_HOLD_MS)
         onPaid(approved)
+    }
+    TotemInactivityRule(inactivityRuleFor(state))
+    // G2: Pix expirado mostra "Nenhum valor foi cobrado" e volta sozinho ao Idle em 15 s
+    // (tocar em "Tentar novamente" troca o estágio e cancela a contagem).
+    val pixExpirado = state.selectedMethod == PaymentMethod.Pix && state.pixStage is PixStage.Expired
+    LaunchedEffect(pixExpirado) {
+        if (!pixExpirado) return@LaunchedEffect
+        kotlinx.coroutines.delay(PIX_EXPIRED_EXIT_MS)
+        onExpiredExit()
     }
     if (state.orderStage is OrderStage.Ready && isWaitingActive(state)) {
         PaymentWaitingScreen(
@@ -84,13 +114,17 @@ fun PaymentScreen(
         state = state,
         onRetryCreateOrder = viewModel::onRetryCreateOrder,
         onSelectMethod = viewModel::onSelectMethod,
-        onChangeContactNome = viewModel::onChangeContactNome,
+        onOpenNameKeypad = viewModel::onOpenContactNameKeypad,
+        onCloseNameKeypad = viewModel::onCloseContactNameKeypad,
+        onNameChar = viewModel::onContactNameChar,
+        onNameBackspace = viewModel::onContactNameBackspace,
         onOpenKeypad = viewModel::onOpenContactKeypad,
         onCloseKeypad = viewModel::onCloseContactKeypad,
         onKeypadDigit = viewModel::onContactKeypadDigit,
         onKeypadBackspace = viewModel::onContactKeypadBackspace,
         onGerarPix = viewModel::onGerarPix,
         onPagarComCartao = viewModel::onPagarComCartao,
+        onPagarAgora = viewModel::onPagarAgora,
         onSelectCardType = viewModel::onSelectCardType,
         onSelectInstallments = viewModel::onSelectInstallments,
         onBack = onBack,
@@ -106,6 +140,24 @@ private fun isWaitingActive(state: PaymentUiState): Boolean = when (state.select
     PaymentMethod.Card -> state.card.stage !is CardStage.Idle
 }
 
+/**
+ * Inatividade (C1): cartão em andamento ou pagamento aprovado não disparam o "Ainda está aí?"
+ * (o cliente está na maquininha ou indo pra impressão). Pix aguardando: 90 s sem toque.
+ * Demais estados: padrão da rota (60 s).
+ */
+private fun inactivityRuleFor(state: PaymentUiState): InactivityRule? = when {
+    state.paymentApproved != null -> InactivityRule.Disabled
+    state.selectedMethod == PaymentMethod.Card && state.card.stage.let {
+        it is CardStage.Creating || it is CardStage.Waiting || it is CardStage.Processing || it is CardStage.Success
+    } -> InactivityRule.Disabled
+    state.selectedMethod == PaymentMethod.Pix && (state.pixStage is PixStage.Active || state.pixStage is PixStage.Generating) ->
+        InactivityRule.Timeout(PIX_INACTIVITY_MS)
+    else -> null
+}
+
+private const val PIX_INACTIVITY_MS = 90_000L
+private const val PIX_EXPIRED_EXIT_MS = 15_000L
+
 /** Tempo que a tela de "Compra aprovada" fica visível antes de ir pra impressão. */
 private const val SUCCESS_HOLD_MS = 3_000L
 
@@ -114,56 +166,76 @@ private fun PaymentContent(
     state: PaymentUiState,
     onRetryCreateOrder: () -> Unit,
     onSelectMethod: (PaymentMethod) -> Unit,
-    onChangeContactNome: (String) -> Unit,
+    onOpenNameKeypad: () -> Unit,
+    onCloseNameKeypad: () -> Unit,
+    onNameChar: (Char) -> Unit,
+    onNameBackspace: () -> Unit,
     onOpenKeypad: () -> Unit,
     onCloseKeypad: () -> Unit,
     onKeypadDigit: (Char) -> Unit,
     onKeypadBackspace: () -> Unit,
     onGerarPix: () -> Unit,
     onPagarComCartao: () -> Unit,
+    onPagarAgora: () -> Unit = {},
     onSelectCardType: (CardType) -> Unit,
     onSelectInstallments: (Int) -> Unit,
     onBack: () -> Unit,
 ) {
     val trecho = state.trecho
-    val subtitle = if (trecho != null) {
-        stringResFmt(
-            R.string.payment_subtitle_route,
-            trecho.municipioOrigem.nome,
-            trecho.municipioDestino.nome,
-        )
-    } else null
-
     TotemScreenScaffold(
         step = 4,
+        icon = Icons.Filled.Payments,
         totalSteps = 4,
         title = stringRes(R.string.payment_title),
-        subtitle = subtitle,
+        // Sem subtítulo de rota: origem → destino já aparece no resumo.
         footer = {
             TotemSecondaryButton(text = stringRes(R.string.payment_back), onClick = onBack)
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                if (trecho != null) {
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = stringRes(R.string.payment_total_label),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.4.sp,
-                            ),
-                            color = TotemPalette.InkMuted,
-                        )
-                        Text(
-                            text = formatMoney(state.total),
-                            style = MaterialTheme.typography.headlineMedium.copy(
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = (-0.5).sp,
-                            ),
-                            color = TotemPalette.Ink,
-                        )
-                    }
+                // "Pagar agora" no lugar do valor: dispara o método escolhido (Pix ou cartão).
+                // O total continua visível no resumo. Só com o pedido criado no backend.
+                if (trecho != null && state.orderStage is OrderStage.Ready) {
+                    TotemPrimaryButton(
+                        text = stringRes(R.string.payment_pay_now),
+                        onClick = onPagarAgora,
+                        accent = true,
+                    )
                 }
             }
         },
+        // Teclados sobem por cima do rodapé, igual à tela de passageiros (não no meio do conteúdo).
+        stickyBottom = if (
+            state.selectedMethod == PaymentMethod.Pix &&
+            (state.contactForm.nameKeypadOpen || state.contactForm.keypadOpen)
+        ) ({
+            if (state.contactForm.nameKeypadOpen) {
+                TotemAlphaKeypad(
+                    label = stringRes(R.string.payment_contact_name),
+                    currentValue = state.contactForm.nome,
+                    onChar = onNameChar,
+                    onBackspace = onNameBackspace,
+                    onClose = onCloseNameKeypad,
+                    onDone = onCloseNameKeypad,
+                    doneLabel = stringRes(R.string.payment_keypad_done),
+                    closeContentDesc = stringRes(R.string.payment_keypad_close),
+                    deleteContentDesc = stringRes(R.string.payment_keypad_delete),
+                    spaceContentDesc = stringRes(R.string.payment_keypad_space),
+                    shiftContentDesc = stringRes(R.string.payment_keypad_shift),
+                )
+            }
+            if (state.contactForm.keypadOpen) {
+                TotemNumericKeypad(
+                    label = stringRes(R.string.payment_contact_cpf),
+                    currentValue = state.contactForm.cpfDisplay,
+                    onDigit = onKeypadDigit,
+                    onBackspace = onKeypadBackspace,
+                    onClose = onCloseKeypad,
+                    onDone = onCloseKeypad,
+                    doneLabel = stringRes(R.string.payment_keypad_done),
+                    closeContentDesc = stringRes(R.string.payment_keypad_close),
+                    deleteContentDesc = stringRes(R.string.payment_keypad_delete),
+                )
+            }
+        }) else null,
     ) {
         when (val stage = state.orderStage) {
             is OrderStage.Creating -> TotemLoading(label = stringRes(R.string.payment_creating_order))
@@ -173,38 +245,26 @@ private fun PaymentContent(
                 actionLabel = stringRes(R.string.payment_retry),
                 onAction = onRetryCreateOrder,
             )
-            is OrderStage.Ready -> Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
+            is OrderStage.Ready -> TotemScrollFadeColumn(
+                modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space20),
             ) {
                 ResumoCard(state = state)
-                MethodSelector(
-                    selected = state.selectedMethod,
-                    onSelect = onSelectMethod,
-                )
+                // Um método só (Configurações): sem seletor, já entra nele.
+                if (state.metodosDisponiveis.size > 1) {
+                    MethodSelector(
+                        selected = state.selectedMethod,
+                        onSelect = onSelectMethod,
+                    )
+                }
                 when (state.selectedMethod) {
                     PaymentMethod.Pix -> {
                         PixSection(
                             state = state,
-                            onChangeContactNome = onChangeContactNome,
+                            onOpenNameKeypad = onOpenNameKeypad,
                             onOpenKeypad = onOpenKeypad,
                             onGerarPix = onGerarPix,
                         )
-                        if (state.contactForm.keypadOpen) {
-                            NumericKeypad(
-                                label = stringRes(R.string.payment_contact_cpf),
-                                currentValue = state.contactForm.cpfDisplay,
-                                onDigit = onKeypadDigit,
-                                onBackspace = onKeypadBackspace,
-                                onClose = onCloseKeypad,
-                                onDone = onCloseKeypad,
-                                doneLabel = stringRes(R.string.payment_keypad_done),
-                                closeContentDesc = stringRes(R.string.payment_keypad_close),
-                                deleteContentDesc = stringRes(R.string.payment_keypad_delete),
-                            )
-                        }
                     }
                     PaymentMethod.Card -> CardSection(
                         options = state.card.options,
@@ -310,50 +370,249 @@ private fun MethodChip(
 @Composable
 private fun ResumoCard(state: PaymentUiState) {
     val trecho = state.trecho ?: return
-    Surface(
-        shape = RoundedCornerShape(TotemTheme.dimens.radiusXl),
-        color = TotemPalette.Paper,
-        border = androidx.compose.foundation.BorderStroke(1.5.dp, TotemPalette.Hairline),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(
-                horizontal = TotemTheme.dimens.space28,
-                vertical = TotemTheme.dimens.space24,
+    val locale = LocalConfiguration.current.locales[0]
+    val partida = trecho.dataEmbarque.atTime(trecho.horario)
+    val chegada = partida.plusMinutes(trecho.tempoViagemMinutos.toLong())
+    val dataLonga = DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM", locale)
+        .takeIf { locale.language == "pt" }
+        ?: DateTimeFormatter.ofPattern("EEEE, MMMM d", locale)
+    val hora = DateTimeFormatter.ofPattern("HH:mm")
+
+    // Rótulo fora do box, no mesmo padrão de "Forma de pagamento".
+    Column(verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space12)) {
+        Text(
+            text = stringRes(R.string.payment_summary_title).uppercase(),
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.5.sp,
             ),
-            verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space12),
+            color = TotemPalette.InkMuted,
+        )
+        Surface(
+            shape = RoundedCornerShape(TotemTheme.dimens.radiusXl),
+            color = TotemPalette.Paper,
+            border = BorderStroke(1.5.dp, TotemPalette.Hairline),
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(
-                text = stringRes(R.string.payment_summary_title).uppercase(),
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.5.sp,
+            Column(
+                modifier = Modifier.padding(
+                    horizontal = TotemTheme.dimens.space24,
+                    vertical = TotemTheme.dimens.space20,
                 ),
+                verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space12),
+            ) {
+                VesselBox(nome = trecho.embarcacao)
+                SummaryDivider()
+                RouteTimeline(
+                    horaPartida = partida.format(hora),
+                    origem = trecho.municipioOrigem.nome,
+                    saidaLabel = stringResFmt(
+                        R.string.payment_summary_departure,
+                        partida.format(dataLonga).replaceFirstChar { it.lowercase() },
+                    ),
+                    horaChegada = chegada.format(hora),
+                    destino = trecho.municipioDestino.nome,
+                    chegadaLabel = if (chegada.toLocalDate() != partida.toLocalDate()) {
+                        stringResFmt(
+                            R.string.payment_summary_arrival,
+                            chegada.format(dataLonga).replaceFirstChar { it.lowercase() },
+                        )
+                    } else {
+                        null
+                    },
+                )
+                SummaryDivider()
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ResumoRow(
+                        label = pluralStringResource(
+                            R.plurals.payment_summary_tickets,
+                            state.totalPassageiros,
+                            state.totalPassageiros,
+                        ),
+                        value = formatMoney(state.totalPassagens),
+                    )
+                    ResumoRow(
+                        label = stringRes(R.string.payment_summary_total_fees),
+                        value = formatMoney(state.totalTaxas),
+                    )
+                    if (state.valorSeguro > 0.0) {
+                        ResumoRow(
+                            label = stringRes(R.string.payment_summary_insurance),
+                            value = formatMoney(state.valorSeguro),
+                        )
+                    }
+                    if (state.valorTaxaServico > 0.0) {
+                        ResumoRow(
+                            label = stringRes(R.string.payment_summary_service_fee),
+                            value = formatMoney(state.valorTaxaServico),
+                        )
+                    }
+                }
+                SummaryDivider()
+                // Total vem do backend (o mesmo valor cobrado no Pix/cartão).
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = TotemPalette.Ink)) {
+                                append(stringRes(R.string.payment_summary_total))
+                            }
+                            append(" ")
+                            append(stringRes(R.string.payment_summary_total_hint))
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TotemPalette.InkMuted,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = formatMoney(state.total),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                        color = TotemPalette.Accent,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Linha da embarcação: ícone em azul claro + nome + categoria (Lancha, Ferry boat…). Sem caixa, pra economizar altura. */
+@Composable
+private fun VesselBox(nome: String) {
+    val categoria = EmbarcacaoCategoria.deNome(nome).rotulo
+        .lowercase().replaceFirstChar { it.uppercase() }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space12),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .background(TotemPalette.Primary100, RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.DirectionsBoat,
+                contentDescription = null,
+                tint = TotemPalette.Accent,
+                modifier = Modifier.size(28.dp),
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = nome,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = TotemPalette.Ink,
+            )
+            Text(
+                text = categoria,
+                style = MaterialTheme.typography.bodySmall,
                 color = TotemPalette.InkMuted,
-            )
-            ResumoRow(
-                label = stringRes(R.string.payment_summary_route),
-                value = "${trecho.municipioOrigem.nome} → ${trecho.municipioDestino.nome}",
-            )
-            ResumoRow(
-                label = stringRes(R.string.payment_summary_date),
-                value = trecho.dataEmbarque.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) +
-                    " · " + trecho.horario.format(DateTimeFormatter.ofPattern("HH:mm")),
-            )
-            ResumoRow(
-                label = stringRes(R.string.payment_summary_passengers),
-                value = state.totalPassageiros.toString(),
-            )
-            ResumoRow(
-                label = stringRes(R.string.payment_summary_total_passages),
-                value = formatMoney(state.totalPassagens),
-            )
-            ResumoRow(
-                label = stringRes(R.string.payment_summary_total_fees),
-                value = formatMoney(state.totalTaxas),
             )
         }
     }
+}
+
+/** Linha do tempo partida → chegada: bolinha vazada na origem, cheia no destino, traço ligando. */
+@Composable
+private fun RouteTimeline(
+    horaPartida: String,
+    origem: String,
+    saidaLabel: String,
+    horaChegada: String,
+    destino: String,
+    chegadaLabel: String?,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        TimelineStop(hora = horaPartida, local = origem, filled = false, detalhe = saidaLabel, lineBelow = true)
+        // Trecho do trilho entre as paradas; emenda com as pontas desenhadas em cada TimelineStop.
+        Box(
+            modifier = Modifier
+                .padding(start = TIMELINE_TIME_WIDTH + 7.dp)
+                .width(2.dp)
+                .height(TotemTheme.dimens.space12)
+                .background(TotemPalette.AccentSoft),
+        )
+        TimelineStop(hora = horaChegada, local = destino, filled = true, detalhe = chegadaLabel, lineAbove = true)
+    }
+}
+
+private val TIMELINE_TIME_WIDTH = 72.dp
+
+@Composable
+private fun TimelineStop(
+    hora: String,
+    local: String,
+    filled: Boolean,
+    detalhe: String? = null,
+    lineAbove: Boolean = false,
+    lineBelow: Boolean = false,
+) {
+    // Altura intrínseca: o trilho (coluna da bolinha) estica até o fim do texto, sem buraco.
+    Row(modifier = Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.Top) {
+        Text(
+            text = hora,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = TotemPalette.Ink,
+            modifier = Modifier.width(TIMELINE_TIME_WIDTH),
+        )
+        Column(
+            modifier = Modifier.width(16.dp).fillMaxHeight(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(2.dp)
+                    .height(4.dp)
+                    .background(if (lineAbove) TotemPalette.AccentSoft else Color.Transparent),
+            )
+            Box(
+                modifier = Modifier
+                    .size(16.dp)
+                    .then(
+                        if (filled) {
+                            Modifier.background(TotemPalette.Accent, CircleShape)
+                        } else {
+                            Modifier.border(2.5.dp, TotemPalette.Accent, CircleShape)
+                        },
+                    ),
+            )
+            if (lineBelow) {
+                Box(
+                    modifier = Modifier
+                        .width(2.dp)
+                        .weight(1f)
+                        .background(TotemPalette.AccentSoft),
+                )
+            }
+        }
+        Column(modifier = Modifier.padding(start = TotemTheme.dimens.space16)) {
+            Text(
+                text = local,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = TotemPalette.Ink,
+            )
+            if (detalhe != null) {
+                Text(
+                    text = detalhe,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TotemPalette.InkMuted,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SummaryDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(TotemPalette.Hairline),
+    )
 }
 
 @Composable
@@ -364,21 +623,22 @@ private fun ResumoRow(label: String, value: String) {
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = TotemPalette.InkMuted,
+            style = MaterialTheme.typography.bodyLarge,
+            color = TotemPalette.Ink2,
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
             color = TotemPalette.Ink,
         )
     }
 }
 
+
 @Composable
 private fun PixSection(
     state: PaymentUiState,
-    onChangeContactNome: (String) -> Unit,
+    onOpenNameKeypad: () -> Unit,
     onOpenKeypad: () -> Unit,
     onGerarPix: () -> Unit,
 ) {
@@ -395,15 +655,10 @@ private fun PixSection(
             PixHeader()
             ContactFormBlock(
                 form = state.contactForm,
-                onChangeNome = onChangeContactNome,
+                onOpenNameKeypad = onOpenNameKeypad,
                 onOpenKeypad = onOpenKeypad,
             )
-            TotemPrimaryButton(
-                text = stringRes(R.string.payment_pix_generate),
-                onClick = onGerarPix,
-                accent = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            // Sem "Gerar PIX": o pagamento sai pelo "Pagar agora" do rodapé.
         }
     }
 }
@@ -436,12 +691,7 @@ private fun CardSection(
                     onSelect = onSelectInstallments,
                 )
             }
-            TotemPrimaryButton(
-                text = stringRes(R.string.payment_card_pay),
-                onClick = onPagarComCartao,
-                accent = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            // Sem botão próprio: a cobrança sai pelo "Pagar agora" do rodapé.
         }
     }
 }
@@ -709,7 +959,7 @@ private fun CardHeader() {
 @Composable
 private fun ContactFormBlock(
     form: ContactForm,
-    onChangeNome: (String) -> Unit,
+    onOpenNameKeypad: () -> Unit,
     onOpenKeypad: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space12)) {
@@ -721,86 +971,23 @@ private fun ContactFormBlock(
             ),
             color = TotemPalette.InkMuted,
         )
-        ContactNameField(
+        // Campos do totem (G1): sem teclado nativo; tocar abre o teclado na tela.
+        TotemInputField(
+            label = stringRes(R.string.payment_contact_name),
             value = form.nome,
+            onClick = onOpenNameKeypad,
             error = nameErrorFor(form.nomeError),
-            onChange = onChangeNome,
-        )
-        ContactCpfField(
-            value = form.cpfDisplay,
-            error = cpfErrorFor(form.cpfError),
-            onClick = onOpenKeypad,
-        )
-    }
-}
-
-@Composable
-private fun ContactNameField(value: String, error: String?, onChange: (String) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space4)) {
-        OutlinedTextField(
-            value = value,
-            onValueChange = onChange,
-            label = { Text(stringRes(R.string.payment_contact_name)) },
-            singleLine = true,
-            shape = RoundedCornerShape(TotemTheme.dimens.radius),
-            isError = error != null,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+            focused = form.nameKeypadOpen,
             modifier = Modifier.fillMaxWidth(),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = TotemPalette.Ink,
-                unfocusedBorderColor = TotemPalette.Hairline,
-                focusedLabelColor = TotemPalette.Accent,
-                unfocusedLabelColor = TotemPalette.InkMuted,
-            ),
         )
-        if (error != null) {
-            Text(
-                text = error,
-                style = MaterialTheme.typography.bodySmall,
-                color = TotemPalette.Error,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ContactCpfField(value: String, error: String?, onClick: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space4)) {
-        Text(
-            text = stringRes(R.string.payment_contact_cpf),
-            style = MaterialTheme.typography.labelLarge,
-            color = TotemPalette.InkMuted,
+        TotemInputField(
+            label = stringRes(R.string.payment_contact_cpf),
+            value = form.cpfDisplay,
+            onClick = onOpenKeypad,
+            error = cpfErrorFor(form.cpfError),
+            focused = form.keypadOpen,
+            modifier = Modifier.fillMaxWidth(),
         )
-        Surface(
-            shape = RoundedCornerShape(TotemTheme.dimens.radius),
-            color = TotemPalette.Paper,
-            border = androidx.compose.foundation.BorderStroke(1.5.dp, TotemPalette.Hairline),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = TotemTheme.dimens.touchTarget)
-                .clickable(onClick = onClick),
-        ) {
-            Row(
-                modifier = Modifier.padding(
-                    horizontal = TotemTheme.dimens.space20,
-                    vertical = TotemTheme.dimens.space14,
-                ),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = value.ifEmpty { "—" },
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (value.isEmpty()) TotemPalette.InkMuted else TotemPalette.Ink,
-                )
-            }
-        }
-        if (error != null) {
-            Text(
-                text = error,
-                style = MaterialTheme.typography.bodySmall,
-                color = TotemPalette.Error,
-            )
-        }
     }
 }
 

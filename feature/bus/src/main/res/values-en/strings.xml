@@ -18,12 +18,6 @@
     <string name="bus_calendar_next">Next month</string>
 
     <!-- Mode choice -->
-    <string name="bus_choice_title">How do you want to travel?</string>
-    <string name="bus_choice_subtitle">Tap the option you want.</string>
-    <string name="bus_choice_boat">Boat</string>
-    <string name="bus_choice_boat_desc">Speedboats, ferries and regional boats</string>
-    <string name="bus_choice_bus">Bus</string>
-    <string name="bus_choice_bus_desc">Road trips all over Brazil</string>
 
     <!-- Search -->
     <string name="bus_search_title">Where are you going?</string>
@@ -31,10 +25,12 @@
     <string name="bus_search_from">Departing from %1$s</string>
     <string name="bus_search_destination_label">Destination</string>
     <string name="bus_search_destination_hint">Type the destination city</string>
-    <string name="bus_search_min_chars">Type at least 3 letters of the destination city.</string>
+    <string name="bus_search_min_chars">Type at least 3 letters of the city.</string>
     <string name="bus_search_loading">Searching destinations…</string>
     <string name="bus_search_empty">No destination found. Check the city name.</string>
-    <string name="bus_search_error_title">Could not search destinations</string>
+    <string name="bus_search_empty_title">No results for “%1$s”</string>
+    <string name="bus_search_empty_hint">Check the city name and try again.</string>
+    <string name="bus_search_error_title">We couldn\'t search right now</string>
     <string name="bus_terminal_all">All terminals in %1$s - %2$s</string>
     <string name="bus_one_way">One way</string>
     <string name="bus_round_trip">Round trip</string>
@@ -53,7 +49,6 @@
     <string name="bus_prev_day">Previous day</string>
     <string name="bus_next_day">Next day</string>
     <string name="bus_connection">With connection</string>
-    <string name="bus_seats_left">%1$d seats left</string>
     <string name="bus_label_departure">Departure</string>
     <string name="bus_label_arrival">Arrival</string>
     <string name="bus_label_duration">Duration</string>
@@ -100,6 +95,7 @@
     <string name="bus_error_cpf">Invalid CPF</string>
     <string name="bus_error_document">Invalid document</string>
     <string name="bus_error_name">Enter first and last name, letters only</string>
+    <string name="bus_error_name_long">Name too long (60 characters max)</string>
     <string name="bus_error_date">Invalid date</string>
     <string name="bus_error_phone">Invalid phone (include area code)</string>
     <string name="bus_error_email">Invalid e-mail</string>
@@ -126,6 +122,8 @@
     <string name="bus_payment_confirmed">Payment confirmed!</string>
     <string name="bus_payment_error_title">Could not create the payment</string>
     <string name="bus_payment_error_message">Please try again. If the problem continues, ask for assistance.</string>
+    <string name="bus_payment_refused_title">Payment declined</string>
+    <string name="bus_payment_refused_message">The payment was not authorized. Please try again or use another payment method.</string>
     <string name="bus_seat_lost_title">A seat is no longer available</string>
     <string name="bus_seat_lost_message">Someone else got one of the seats before payment. Please choose again.</string>
     <string name="bus_choose_seats_again">Choose again</string>
@@ -163,4 +161,37 @@
     <string name="bus_modal_phone_of">Enter the mobile number of %1$s</string>
     <string name="bus_modal_birth_of">Enter the date of birth of %1$s</string>
     <string name="bus_modal_email_of">Enter the e-mail of %1$s</string>
+    <plurals name="bus_seats_left">
+        <item quantity="one">%1$d seat left</item>
+        <item quantity="other">%1$d seats left</item>
+    </plurals>
+    <string name="bus_pay_now">Pay now</string>
+    <string name="bus_print_sent_title">Ticket sent to your phone and e-mail</string>
+    <string name="bus_print_no_printer">Not printed: no printer connected.</string>
+    <string name="bus_search_form_subtitle">Choose the origin, destination and travel date.</string>
+    <string name="bus_search_origin_label">Origin</string>
+    <string name="bus_search_origin_placeholder">Tap to choose the origin</string>
+    <string name="bus_search_destination_placeholder">Tap to choose the destination</string>
+    <string name="bus_search_origin_hint">Type the origin city</string>
+    <string name="bus_search_origin_suggested">Suggested by this kiosk</string>
+    <string name="bus_search_pick_origin_title">Where are you leaving from?</string>
+    <string name="bus_search_pick_destination_title">Where are you going?</string>
+    <string name="bus_search_swap">Swap origin and destination</string>
+    <string name="bus_search_remove">Remove</string>
+    <string name="bus_search_same_place">Origin and destination must be different.</string>
+    <string name="bus_today">Today</string>
+    <string name="bus_tomorrow">Tomorrow</string>
+    <!-- Restyle (boat pattern) -->
+    <string name="bus_vehicle_fallback">Bus</string>
+    <string name="bus_label_arrival_expected">Expected arrival</string>
+    <string name="bus_summary_departure">Departs %1$s</string>
+    <string name="bus_summary_arrival">Arrives %1$s</string>
+    <string name="bus_summary_fee">Convenience fee</string>
+    <string name="bus_total_hint">(convenience fee included)</string>
+    <plurals name="bus_summary_tickets">
+        <item quantity="one">%1$d ticket</item>
+        <item quantity="other">%1$d tickets</item>
+    </plurals>
+    <string name="bus_method_pix">Pix</string>
+    <string name="bus_method_pix_hint">QR Code or Copy &amp; Paste</string>
 </resources>

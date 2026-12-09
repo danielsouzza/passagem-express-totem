@@ -1,7 +1,7 @@
 package com.example.passagenexpress.core.data.remote.dto
 
 import com.example.passagenexpress.core.data.remote.parse.parseLocalDateTime
-import com.example.passagenexpress.core.data.remote.parse.parseMoney
+import com.example.passagenexpress.core.data.remote.parse.parseDecimal
 import com.example.passagenexpress.core.domain.model.PassagemPedido
 import com.example.passagenexpress.core.domain.model.Pedido
 import com.example.passagenexpress.core.domain.model.PedidoStatus
@@ -18,17 +18,32 @@ data class PedidoDto(
     val status: String? = null,
     @SerialName("total_passagens") val totalPassagens: String? = null,
     @SerialName("total_taxas") val totalTaxas: String? = null,
+    /** `Pedido::valorCobrado()`: o que o cliente paga, com seguro e taxa de serviço. */
     val total: String? = null,
+    @SerialName("valor_seguro") val valorSeguro: String? = null,
+    @SerialName("valor_taxa_servico") val valorTaxaServico: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
+    /** Por perna: `seguro` oferecido e `taxa_servico` cobrada (null = não oferece/não cobra). */
+    @SerialName("passagens_agrupadas") val passagensAgrupadas: List<PedidoGrupoDto> = emptyList(),
 )
 
+@Serializable
+data class PedidoGrupoDto(
+    val seguro: SeguroOfertaDto? = null,
+    @SerialName("taxa_servico") val taxaServico: TaxaServicoDto? = null,
+)
+
+// Valores do pedido vêm como número JSON (ex.: 123.45): parseDecimal preserva o ponto decimal.
 fun PedidoDto.toDomain(): Pedido = Pedido(
     id = id,
     status = parsePedidoStatus(status),
-    totalPassagens = totalPassagens.parseMoney(),
-    totalTaxas = totalTaxas.parseMoney(),
-    total = total.parseMoney(),
+    totalPassagens = totalPassagens.parseDecimal(),
+    totalTaxas = totalTaxas.parseDecimal(),
+    total = total.parseDecimal(),
     criadoEm = createdAt.parseLocalDateTime() ?: LocalDateTime.now(),
+    valorSeguro = valorSeguro.parseDecimal(),
+    valorTaxaServico = valorTaxaServico.parseDecimal(),
+    seguroOferta = passagensAgrupadas.firstNotNullOfOrNull { it.seguro }?.toDomain(),
 )
 
 /**
@@ -51,8 +66,9 @@ data class PassagemAgrupadaDto(
 @Serializable
 data class PassagemPedidoDto(
     val id: Long? = null,
-    // É este o id da rota `passagens/{id}/bilhete-mapeado` (ex.: 813973), não o `id` do
-    // passagem_pedido. Fallback pra `id` só por segurança.
+    // É este o id da rota `passagens/{id}/bilhete-mapeado` (ex.: 1994111), não o `id` do
+    // passagem_pedido (ex.: 128675) — usar o `id` buscaria o bilhete de OUTRA passagem, então
+    // não há fallback. 0 = ausente.
     @SerialName("passageiro_viagem_id") val passageiroViagemId: Long? = null,
     val passageiro: PassageiroRefDto? = null,
 )
@@ -62,12 +78,16 @@ data class PassageiroRefDto(
     val nome: String? = null,
 )
 
-/** Extrai as passagens (com `passageiro_viagem_id`) da resposta de status quando pago. */
+/**
+ * Extrai as passagens (com `passageiro_viagem_id`) da resposta de status quando pago. Passagens
+ * sem `passageiro_viagem_id` válido (null/0) são ignoradas.
+ */
 fun StatusResponseDto.toPassagens(): List<PassagemPedido> =
     passagensAgrupadas
         .flatMap { it.passagemPedidos }
         .mapNotNull { pp ->
-            val pvId = pp.passageiroViagemId ?: pp.id ?: return@mapNotNull null
+            // Nunca usar `data.contato.passageiro_viagem_id` (vem "0"); só o da passagem.
+            val pvId = pp.passageiroViagemId?.takeIf { it > 0 } ?: return@mapNotNull null
             PassagemPedido(id = pvId, passageiroNome = pp.passageiro?.nome.orEmpty())
         }
 
@@ -126,6 +146,8 @@ data class DataComodoRequestDto(
     @SerialName("comodos_filhos") val comodosFilhos: Int = 1,
     @SerialName("qtd_comodos_filhos") val qtdComodosFilhos: Int = 1,
     val isContact: Boolean = false,
+    /** Contratar o seguro da perna para este passageiro (o valor é calculado pelo backend). */
+    val seguro: Boolean = false,
 )
 
 fun NovoPedido.toDto(agente: String? = null, qr: String? = null): CriarPedidoRequestDto = CriarPedidoRequestDto(
@@ -165,6 +187,7 @@ fun NovoPedido.toDto(agente: String? = null, qr: String? = null): CriarPedidoReq
             comodosFilhos = item.comodosFilhos,
             qtdComodosFilhos = item.qtdComodosFilhos,
             isContact = item.isContact,
+            seguro = item.seguro,
         )
     },
 )

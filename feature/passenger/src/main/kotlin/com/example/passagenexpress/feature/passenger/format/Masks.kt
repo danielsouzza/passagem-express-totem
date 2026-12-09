@@ -1,6 +1,7 @@
 package com.example.passagenexpress.feature.passenger.format
 
 import com.example.passagenexpress.core.domain.model.TipoDocumento
+import com.example.passagenexpress.core.domain.validation.Cpf
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -28,13 +29,41 @@ object DocumentoMask {
         TipoDocumento.CNH -> CNH_DIGITS
     }
 
-    fun digitsOnly(display: String, tipo: TipoDocumento): String =
-        display.filter(Char::isDigit).take(maxDigits(tipo))
+    /**
+     * Normaliza para o valor "cru" enviado ao backend. Apesar do nome (mantido por compat),
+     * Passaporte aceita letras e números (maiúsculos) e RG aceita um 'X' final (dígito
+     * verificador de alguns estados). Demais tipos: só dígitos.
+     */
+    fun digitsOnly(display: String, tipo: TipoDocumento): String = normalize(display, tipo)
+
+    /** O teclado pode inserir [c] no documento do [tipo]? (validação por caractere). */
+    fun aceita(c: Char, tipo: TipoDocumento): Boolean = when (tipo) {
+        TipoDocumento.Passaporte -> c.isAsciiLetterOrDigit()
+        TipoDocumento.RG -> c.isDigit() || c == 'X' || c == 'x'
+        else -> c.isDigit()
+    }
+
+    private fun Char.isAsciiLetterOrDigit(): Boolean = this in '0'..'9' || this in 'A'..'Z' || this in 'a'..'z'
+
+    private fun normalize(raw: String, tipo: TipoDocumento): String {
+        val max = maxDigits(tipo)
+        return when (tipo) {
+            TipoDocumento.Passaporte -> raw.uppercase().filter { it.isAsciiLetterOrDigit() }.take(max)
+            TipoDocumento.RG -> {
+                val up = raw.uppercase().filter { it.isDigit() || it == 'X' }
+                // 'X' só vale como último caractere: descarta X intermediários.
+                val digits = up.filter(Char::isDigit)
+                val result = if (up.endsWith('X') && digits.isNotEmpty()) digits.take(max - 1) + 'X' else digits.take(max)
+                result
+            }
+            else -> raw.filter(Char::isDigit).take(max)
+        }
+    }
 
     fun applyMask(digits: String, tipo: TipoDocumento): String {
         // Capa aqui também: o keypad anexa o dígito antes de recapar, então sem isto o CPF
         // (e afins) aceitaria um dígito a mais do que o permitido.
-        val capped = digits.filter(Char::isDigit).take(maxDigits(tipo))
+        val capped = normalize(digits, tipo)
         return when (tipo) {
             TipoDocumento.CPF -> maskCpf(capped)
             // Título de Eleitor exibido em grupos de 4: "#### #### ####".
@@ -44,7 +73,8 @@ object DocumentoMask {
     }
 
     fun isValid(digits: String, tipo: TipoDocumento): Boolean = when (tipo) {
-        TipoDocumento.CPF -> digits.length == CPF_DIGITS
+        // CPF: dígitos verificadores + rejeita sequências repetidas (regra única do core/domain).
+        TipoDocumento.CPF -> Cpf.valido(digits)
         TipoDocumento.RG -> digits.length in 5..RG_DIGITS
         TipoDocumento.TituloEleitor -> digits.length == TITULO_DIGITS
         TipoDocumento.CNH -> digits.length == CNH_DIGITS

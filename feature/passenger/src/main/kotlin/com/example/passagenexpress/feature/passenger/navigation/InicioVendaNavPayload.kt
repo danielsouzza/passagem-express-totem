@@ -2,6 +2,7 @@ package com.example.passagenexpress.feature.passenger.navigation
 
 import com.example.passagenexpress.core.domain.model.Comodo
 import com.example.passagenexpress.core.domain.model.FormaPagamento
+import com.example.passagenexpress.core.domain.model.SeguroOferta
 import com.example.passagenexpress.core.domain.repository.InicioVenda
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -18,13 +19,24 @@ internal data class InicioVendaNavPayload(
     val trechoId: Long,
     val comodos: List<ComodoPayload>,
     val formasPagamento: List<FormaPagamentoPayload>,
+    /** Seguro oferecido na perna (null = não oferecer). */
+    val seguro: SeguroPayload? = null,
 ) {
     fun toDomain(): InicioVenda = InicioVenda(
         trechoId = trechoId,
         comodos = comodos.map { it.toDomain() },
         formasPagamento = formasPagamento.map { FormaPagamento(it.id, it.codigo, it.nome) },
+        seguro = seguro?.let { SeguroOferta(it.id, it.valor, it.percentual, it.descricao) },
     )
 }
+
+@Serializable
+internal data class SeguroPayload(
+    val id: Long,
+    val valor: Double? = null,
+    val percentual: Double? = null,
+    val descricao: String = "",
+)
 
 @Serializable
 internal data class ComodoPayload(
@@ -73,6 +85,7 @@ internal fun InicioVenda.toNavPayload(): InicioVendaNavPayload = InicioVendaNavP
         )
     },
     formasPagamento = formasPagamento.map { FormaPagamentoPayload(it.id, it.codigo, it.nome) },
+    seguro = seguro?.let { SeguroPayload(it.id, it.valor, it.percentual, it.descricao) },
 )
 
 internal val PassengerNavJson: Json = Json { ignoreUnknownKeys = true }

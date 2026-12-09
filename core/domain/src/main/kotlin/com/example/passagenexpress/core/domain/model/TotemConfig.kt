@@ -36,7 +36,16 @@ data class TotemConfig(
     /** Terminal rodoviário de origem fixo do totem (slug usado em `from` na busca de ônibus). */
     val terminalSlug: String = "",
     val terminalNome: String = "",
+    /**
+     * Meios de pagamento ligados pelo operador em cada modalidade. Modalidade ausente = padrão
+     * (todos os que o fluxo suporta). Leia sempre por [metodosPagamento], que já filtra/normaliza.
+     */
+    val metodosPagamentoPorModalidade: Map<Modalidade, Set<MetodoPagamento>> = emptyMap(),
 ) {
+    /** Meios oferecidos ao cliente na [modalidade] (nunca vazio; ver [MetodoPagamento.efetivos]). */
+    fun metodosPagamento(modalidade: Modalidade): Set<MetodoPagamento> =
+        MetodoPagamento.efetivos(modalidade, metodosPagamentoPorModalidade[modalidade])
+
     val vendeHidroviario: Boolean get() = Modalidade.Hidroviario in modalidades
     val vendeRodoviario: Boolean get() = Modalidade.Rodoviario in modalidades
 

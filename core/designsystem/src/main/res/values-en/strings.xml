@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="totem_step_pill_label">STEP</string>
-    <string name="totem_step_pill_of">of</string>
+    <string name="totem_step_label">Step %1$d of %2$d</string>
     <string name="totem_cancel">Cancel</string>
+    <string name="totem_cancel_confirm_title">Cancel your purchase?</string>
+    <string name="totem_cancel_confirm_message">The information entered so far will be discarded.</string>
+    <string name="totem_cancel_confirm_keep">Keep buying</string>
+    <string name="totem_cancel_confirm_cancel">Cancel purchase</string>
+    <string name="totem_inactivity_title">Are you still there?</string>
+    <string name="totem_inactivity_message">Due to inactivity, this purchase will be cancelled in %1$d s.</string>
+    <string name="totem_inactivity_continue">Continue</string>
+    <string name="totem_home">Home</string>
+    <string name="totem_filters">Filters</string>
 </resources>

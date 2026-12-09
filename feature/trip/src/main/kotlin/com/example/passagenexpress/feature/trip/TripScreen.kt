@@ -1,8 +1,15 @@
 package com.example.passagenexpress.feature.trip
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.filled.Search
+import com.example.passagenexpress.core.designsystem.component.TotemInputField
+import com.example.passagenexpress.core.designsystem.component.TotemAlphaKeypad
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
@@ -23,6 +30,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -72,13 +80,16 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.passagenexpress.core.designsystem.component.ProvideDialogLocale
+import com.example.passagenexpress.core.designsystem.component.TotemCancelButton
 import com.example.passagenexpress.core.designsystem.component.TotemErrorState
 import com.example.passagenexpress.core.designsystem.component.TotemLoading
 import com.example.passagenexpress.core.designsystem.component.TotemPrimaryButton
 import com.example.passagenexpress.core.designsystem.component.TotemScreenScaffold
+import com.example.passagenexpress.core.designsystem.component.TotemScrollFade
 import com.example.passagenexpress.core.designsystem.component.TotemSecondaryButton
 import com.example.passagenexpress.core.designsystem.theme.TotemPalette
 import com.example.passagenexpress.core.designsystem.theme.TotemTheme
+import com.example.passagenexpress.core.domain.model.EmbarcacaoCategoria
 import com.example.passagenexpress.core.domain.model.Municipio
 import com.example.passagenexpress.core.domain.model.TipoComodo
 import com.example.passagenexpress.core.domain.model.Trecho
@@ -141,6 +152,7 @@ private fun TripContent(
 
     TotemScreenScaffold(
         step = 1,
+        icon = Icons.Filled.DirectionsBoatFilled,
         totalSteps = 4,
         // Cancelar só a partir do passo 2 (quando já há reserva/dados); no passo 1 basta Voltar/Início.
         showCancel = false,
@@ -176,22 +188,30 @@ private fun TripContent(
                             onJumpToProxima = onJumpToProxima,
                         )
                     } else {
-                        LazyColumn(
+                        val listState = rememberLazyListState()
+                        // Fade + seta ↓ enquanto houver mais viagens abaixo.
+                        TotemScrollFade(
+                            state = listState,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space12),
-                            contentPadding = PaddingValues(vertical = TotemTheme.dimens.space12),
                         ) {
-                            itemsIndexed(
-                                items = trips.trechos,
-                                key = { _, t -> t.rowKey() },
-                            ) { index, trecho ->
-                                StaggeredItem(index = index) {
-                                    TripCard(
-                                        trecho = trecho,
-                                        onClick = { onTripClick(trecho) },
-                                    )
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space12),
+                                contentPadding = PaddingValues(vertical = TotemTheme.dimens.space12),
+                            ) {
+                                itemsIndexed(
+                                    items = trips.trechos,
+                                    key = { _, t -> t.rowKey() },
+                                ) { index, trecho ->
+                                    StaggeredItem(index = index) {
+                                        TripCard(
+                                            trecho = trecho,
+                                            onClick = { onTripClick(trecho) },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -231,14 +251,17 @@ private fun FilterDialog(
             else stringRes(R.string.trip_filter_destino_title)
         else -> stringRes(R.string.trip_filter_destino_title)
     }
-    Dialog(onDismissRequest = onDismiss) {
-        ProvideDialogLocale {
+    val destinoMode = sheet is FilterSheetState.Open && sheet.mode == FilterMode.Destino
+    // Busca de destino: filtro só de tela (sem ir ao backend), digitado no teclado do totem.
+    var busca by rememberSaveable { mutableStateOf("") }
+    var tecladoAberto by remember { mutableStateOf(false) }
+    // Destino: o dialog ocupa a tela toda (modal centralizado no espaço livre + teclado encaixado
+    // embaixo, igual às outras telas). Abrir o teclado encolhe a área do modal, que sobe sozinho.
+    val card: @Composable (Modifier) -> Unit = { cardModifier ->
         Surface(
             color = TotemPalette.Paper,
             shape = RoundedCornerShape(TotemTheme.dimens.radiusLg),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 320.dp, max = 820.dp),
+            modifier = cardModifier.heightIn(min = 320.dp, max = 820.dp),
         ) {
             Column(modifier = Modifier.padding(TotemTheme.dimens.space24)) {
                 Row(
@@ -281,10 +304,36 @@ private fun FilterDialog(
                         }
                     }
                     is FilterSheetState.Open -> {
+                        val filterScroll = rememberScrollState()
+                        if (sheet.mode == FilterMode.Destino) {
+                            TotemInputField(
+                                label = stringRes(R.string.trip_filter_search_label),
+                                value = busca,
+                                placeholder = stringRes(R.string.trip_filter_search_hint),
+                                focused = tecladoAberto,
+                                onClick = { tecladoAberto = true },
+                                modifier = Modifier.fillMaxWidth(),
+                                trailing = if (busca.isNotEmpty()) ({
+                                    IconButton(onClick = { busca = "" }) {
+                                        Icon(
+                                            Icons.Filled.Close,
+                                            contentDescription = stringRes(R.string.trip_filter_search_clear),
+                                        )
+                                    }
+                                }) else ({
+                                    Icon(Icons.Filled.Search, contentDescription = null)
+                                }),
+                            )
+                            Spacer(Modifier.height(TotemTheme.dimens.space12))
+                        }
+                        // Só o fade (sem seta) indicando que a lista de destinos continua.
+                        TotemScrollFade(
+                            state = filterScroll,
+                            showArrow = false,
+                            modifier = Modifier.weight(1f, fill = false),
+                        ) {
                         Column(
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .verticalScroll(rememberScrollState()),
+                            modifier = Modifier.verticalScroll(filterScroll),
                             verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space16),
                         ) {
                             when (sheet.mode) {
@@ -297,28 +346,31 @@ private fun FilterDialog(
                                     onNextMonth = onNextMonth,
                                 )
                                 FilterMode.Destino -> DestinationList(
-                                    destinations = sheet.destinations,
+                                    destinations = sheet.destinations.filtrarPor(busca),
+                                    searching = busca.isNotBlank(),
                                     selectedSlug = sheet.selectedDestinoSlug,
                                     onSelect = onSelectDestino,
                                 )
                             }
                             if (sheet.error != null) {
                                 Text(
-                                    text = sheet.error,
+                                    text = sheet.error.ifBlank { stringRes(R.string.trip_filter_destinations_error) },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.error,
                                 )
                             }
+                        }
                         }
                         Spacer(Modifier.height(TotemTheme.dimens.space20))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space12),
                         ) {
-                            TotemSecondaryButton(
+                            TotemCancelButton(
                                 text = stringRes(R.string.trip_filter_cancel),
                                 onClick = onDismiss,
                                 modifier = Modifier.weight(1f),
+                                danger = false,
                             )
                             TotemPrimaryButton(
                                 text = stringRes(R.string.trip_filter_apply),
@@ -330,6 +382,55 @@ private fun FilterDialog(
                 }
             }
         }
+    }
+    val sairDaBusca = remember { MutableInteractionSource() }
+    val noModal = remember { MutableInteractionSource() }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = !destinoMode),
+    ) {
+        ProvideDialogLocale {
+            if (!destinoMode) {
+                card(Modifier.fillMaxWidth())
+            } else {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // Toque fora do modal: fecha o teclado se aberto; senão fecha o filtro.
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .clickable(interactionSource = sairDaBusca, indication = null) {
+                                if (tecladoAberto) tecladoAberto = false else onDismiss()
+                            }
+                            .padding(TotemTheme.dimens.space24),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        card(
+                            Modifier
+                                .fillMaxWidth(0.85f)
+                                .widthIn(max = 960.dp)
+                                // Engole o toque pra não cair no "toque fora" do Box.
+                                .clickable(interactionSource = noModal, indication = null) {},
+                        )
+                    }
+                    if (tecladoAberto) {
+                        TotemAlphaKeypad(
+                            label = stringRes(R.string.trip_filter_search_label),
+                            currentValue = busca,
+                            onChar = { c -> if (busca.length < 40) busca += c },
+                            onBackspace = { busca = busca.dropLast(1) },
+                            onClose = { tecladoAberto = false },
+                            onDone = { tecladoAberto = false },
+                            doneLabel = stringRes(R.string.trip_filter_search_done),
+                            closeContentDesc = stringRes(R.string.trip_filter_search_close),
+                            deleteContentDesc = stringRes(R.string.trip_filter_search_delete),
+                            spaceContentDesc = stringRes(R.string.trip_filter_search_space),
+                            showHeader = false,
+                            shiftContentDesc = stringRes(R.string.trip_filter_search_shift),
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -422,10 +523,13 @@ private fun DestinationList(
     destinations: List<Municipio>,
     selectedSlug: String,
     onSelect: (String, String) -> Unit,
+    searching: Boolean = false,
 ) {
     if (destinations.isEmpty()) {
         Text(
-            text = stringRes(R.string.trip_filter_destinations_empty),
+            text = stringRes(
+                if (searching) R.string.trip_filter_search_empty else R.string.trip_filter_destinations_empty,
+            ),
             style = MaterialTheme.typography.titleMedium,
             color = TotemPalette.InkMuted,
             modifier = Modifier.padding(vertical = TotemTheme.dimens.space12),
@@ -433,15 +537,18 @@ private fun DestinationList(
         return
     }
     Column(modifier = Modifier.fillMaxWidth()) {
-        DestinationRow(
-            nome = stringRes(R.string.trip_filter_all_destinations),
-            selected = selectedSlug.isEmpty(),
-            onClick = { onSelect("", "") },
-        )
-        HorizontalDivider(
-            color = TotemPalette.Hairline,
-            modifier = Modifier.padding(horizontal = TotemTheme.dimens.space20),
-        )
+        // Buscando: só os resultados ("Todos os destinos" volta ao limpar a busca).
+        if (!searching) {
+            DestinationRow(
+                nome = stringRes(R.string.trip_filter_all_destinations),
+                selected = selectedSlug.isEmpty(),
+                onClick = { onSelect("", "") },
+            )
+            HorizontalDivider(
+                color = TotemPalette.Hairline,
+                modifier = Modifier.padding(horizontal = TotemTheme.dimens.space20),
+            )
+        }
         destinations.forEachIndexed { index, m ->
             DestinationRow(
                 nome = m.nome,
@@ -457,6 +564,18 @@ private fun DestinationList(
         }
     }
 }
+
+/** Busca sem acento e sem diferenciar maiúscula ("parin" acha "Parintins", "sao" acha "São"). */
+private fun List<Municipio>.filtrarPor(busca: String): List<Municipio> {
+    val termo = busca.semAcento().trim()
+    if (termo.isEmpty()) return this
+    return filter { it.nome.semAcento().contains(termo) }
+}
+
+private fun String.semAcento(): String =
+    java.text.Normalizer.normalize(this, java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{Mn}+"), "")
+        .lowercase()
 
 @Composable
 private fun DestinationRow(nome: String, selected: Boolean, onClick: () -> Unit) {
@@ -737,12 +856,12 @@ private fun TripCard(
     trecho: Trecho,
     onClick: () -> Unit,
 ) {
-    val borderColor = TotemPalette.Hairline
-    val borderWidth = 1.5.dp
+    // T1: sem zebra — cards brancos com borda de controle (Outline #8F8A80).
+    val cardBg = TotemPalette.Paper
     val nameColor = TotemPalette.Ink
     val chipBg = TotemPalette.AccentTint
     val chipFg = TotemPalette.Accent
-    val type = vesselType(trecho.embarcacao)
+    val type = EmbarcacaoCategoria.deNome(trecho.embarcacao)
     // Vitrine: escolhe UM tipo de cômodo representativo (prioridade Rede/Poltrona > Camarote/Suíte),
     // preferindo o que tiver desconto — não é o preço do trecho cru nem um mínimo entre tipos.
     val vitrine = trecho.valorVitrine()
@@ -755,9 +874,9 @@ private fun TripCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(TotemTheme.dimens.radiusLg))
             .clickable(onClick = onClick),
-        color = TotemPalette.Paper,
+        color = cardBg,
         shape = RoundedCornerShape(TotemTheme.dimens.radiusLg),
-        border = androidx.compose.foundation.BorderStroke(borderWidth, borderColor),
+        border = BorderStroke(1.5.dp, TotemPalette.Outline),
     ) {
         Row(
             modifier = Modifier
@@ -797,7 +916,7 @@ private fun TripCard(
                     text = formatCardDate(trecho.dataEmbarque),
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
+                        fontSize = 16.sp,
                         letterSpacing = 1.sp,
                     ),
                     color = TotemPalette.InkMuted,
@@ -851,7 +970,13 @@ private fun TimeStat(value: String, label: String) {
 
 @Composable
 private fun PriceStat(value: String, originalValue: String? = null) {
+    // T2: "a partir de R$ X por pessoa" — o valor é a vitrine de um tipo de cômodo, não o preço final.
     Column(horizontalAlignment = Alignment.End) {
+        Text(
+            text = stringRes(R.string.trip_label_from),
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+            color = TotemPalette.InkMuted,
+        )
         if (originalValue != null) {
             Text(
                 text = originalValue,
@@ -872,7 +997,7 @@ private fun PriceStat(value: String, originalValue: String? = null) {
             color = TotemPalette.Accent,
         )
         Text(
-            text = stringRes(R.string.trip_label_pix).uppercase(),
+            text = stringRes(R.string.trip_label_per_person).lowercase(),
             style = MaterialTheme.typography.labelSmall.copy(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.5.sp,
@@ -884,7 +1009,7 @@ private fun PriceStat(value: String, originalValue: String? = null) {
 
 @Composable
 private fun VesselChip(
-    type: VesselType,
+    type: EmbarcacaoCategoria,
     bg: androidx.compose.ui.graphics.Color,
     fg: androidx.compose.ui.graphics.Color,
 ) {
@@ -901,46 +1026,29 @@ private fun VesselChip(
 }
 
 @Composable
-private fun VesselIcon(type: VesselType) {
+private fun VesselIcon(type: EmbarcacaoCategoria) {
     val size = 28.dp
     when (type) {
-        VesselType.Ferryboat -> Icon(
+        EmbarcacaoCategoria.FerryBoat -> Icon(
             imageVector = Icons.Filled.DirectionsBoat,
             contentDescription = null,
             modifier = Modifier.size(size),
         )
-        VesselType.Lancha -> Icon(
+        EmbarcacaoCategoria.Lancha -> Icon(
             imageVector = Icons.Filled.Sailing,
             contentDescription = null,
             modifier = Modifier.size(size),
         )
-        VesselType.Catamara -> Icon(
+        EmbarcacaoCategoria.Catamara -> Icon(
             imageVector = Icons.Filled.DirectionsBoatFilled,
             contentDescription = null,
             modifier = Modifier.size(size),
         )
-        VesselType.Navio -> Icon(
+        EmbarcacaoCategoria.Navio -> Icon(
             imageVector = Icons.Filled.Anchor,
             contentDescription = null,
             modifier = Modifier.size(size),
         )
-    }
-}
-
-private enum class VesselType(val label: String) {
-    Ferryboat("FERRYBOAT"),
-    Lancha("LANCHA"),
-    Catamara("CATAMARÃ"),
-    Navio("NAVIO"),
-}
-
-private fun vesselType(embarcacao: String): VesselType {
-    val lower = embarcacao.lowercase()
-    return when {
-        "lancha" in lower -> VesselType.Lancha
-        "catamarã" in lower || "catamaran" in lower -> VesselType.Catamara
-        "navio" in lower -> VesselType.Navio
-        else -> VesselType.Ferryboat
     }
 }
 

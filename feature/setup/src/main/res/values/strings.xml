@@ -54,7 +54,7 @@
     <string name="setup_step_modalidade_title">Modalidades de venda</string>
     <string name="setup_step_modalidade_subtitle">Escolha o que este totem vende. Com as duas ativas, o cliente escolhe entre barco e ônibus ao tocar em Começar.</string>
     <string name="setup_modalidade_hidro">Hidroviário</string>
-    <string name="setup_modalidade_hidro_desc">Passagens de barco, lancha e ferry</string>
+    <string name="setup_modalidade_hidro_desc">Passagens de barco, lancha e ferry boat</string>
     <string name="setup_modalidade_rodo">Rodoviário</string>
     <string name="setup_modalidade_rodo_desc">Passagens de ônibus</string>
     <string name="setup_modalidade_min">Selecione ao menos uma modalidade.</string>

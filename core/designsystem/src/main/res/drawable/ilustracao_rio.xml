@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ilustração do rio com barco — card Barco da home (convertido do Figma). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="702dp"
+    android:height="244dp"
+    android:viewportWidth="702"
+    android:viewportHeight="244">
+    <group>
+        <clip-path android:pathData="M0,0h702v244h-702z" />
+        <!-- Faixa azul das margens -->
+        <path
+            android:pathData="M589 -30C556 3 533 28 534 59C535 89 564 115 563 148C562 187 522 218 466 270H598C654 218 692 187 691 148C690 115 661 89 662 59C663 28 692 3 729 -30H589Z"
+            android:fillColor="#2330D6"
+            android:strokeColor="#2330D6"
+            android:strokeWidth="43"
+            android:strokeLineCap="round" />
+        <!-- Água -->
+        <path
+            android:pathData="M589 -30C556 3 533 28 534 59C535 89 564 115 563 148C562 187 522 218 466 270H598C654 218 692 187 691 148C690 115 661 89 662 59C663 28 692 3 729 -30H589Z"
+            android:fillColor="#3845EF" />
+        <!-- Margem esquerda -->
+        <path
+            android:pathData="M589 -30C556 3 533 28 534 59C535 89 564 115 563 148C562 187 522 218 466 270"
+            android:strokeColor="#8390FF"
+            android:strokeWidth="4" />
+        <!-- Margem direita -->
+        <path
+            android:pathData="M729 -30C692 3 663 28 662 59C661 89 690 115 691 148C692 187 654 218 598 270"
+            android:strokeColor="#8390FF"
+            android:strokeWidth="4" />
+        <!-- Ondulações -->
+        <path
+            android:pathData="M596.115 32C600.115 28.6667 604.115 28.6667 608.115 32C612.115 35.3333 616.115 35.3333 620.115 32M594.409 67C598.409 63.6667 602.409 63.6667 606.409 67C610.409 70.3333 614.409 70.3333 618.409 67M626.016 196C630.016 192.667 634.016 192.667 638.016 196C642.016 199.333 646.016 199.333 650.016 196M550.152 224C554.152 220.667 558.152 220.667 562.152 224C566.152 227.333 570.152 227.333 574.152 224"
+            android:strokeColor="#A9B5FF"
+            android:strokeWidth="3.1"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <!-- Vector -->
+        <path
+            android:pathData="M644.945 97H621.945C620.288 97 618.945 98.3431 618.945 100V107C618.945 108.657 620.288 110 621.945 110H644.945C646.602 110 647.945 108.657 647.945 107V100C647.945 98.3431 646.602 97 644.945 97Z"
+            android:fillColor="#FFFFFF" />
+        <!-- Vector_2 -->
+        <path
+            android:pathData="M658.945 108H605.945C604.288 108 602.945 109.343 602.945 111V131C602.945 132.657 604.288 134 605.945 134H658.945C660.602 134 661.945 132.657 661.945 131V111C661.945 109.343 660.602 108 658.945 108Z"
+            android:fillColor="#FFFFFF" />
+        <!-- Vector_3 -->
+        <path
+            android:pathData="M615.245 114H610.645C609.706 114 608.945 114.761 608.945 115.7V120.3C608.945 121.239 609.706 122 610.645 122H615.245C616.184 122 616.945 121.239 616.945 120.3V115.7C616.945 114.761 616.184 114 615.245 114Z"
+            android:fillColor="#3845EF" />
+        <!-- Vector_4 -->
+        <path
+            android:pathData="M628.245 114H623.645C622.706 114 621.945 114.761 621.945 115.7V120.3C621.945 121.239 622.706 122 623.645 122H628.245C629.184 122 629.945 121.239 629.945 120.3V115.7C629.945 114.761 629.184 114 628.245 114Z"
+            android:fillColor="#3845EF" />
+        <!-- Vector_5 -->
+        <path
+            android:pathData="M641.245 114H636.645C635.706 114 634.945 114.761 634.945 115.7V120.3C634.945 121.239 635.706 122 636.645 122H641.245C642.184 122 642.945 121.239 642.945 120.3V115.7C642.945 114.761 642.184 114 641.245 114Z"
+            android:fillColor="#3845EF" />
+        <!-- Vector_6 -->
+        <path
+            android:pathData="M654.245 114H649.645C648.706 114 647.945 114.761 647.945 115.7V120.3C647.945 121.239 648.706 122 649.645 122H654.245C655.184 122 655.945 121.239 655.945 120.3V115.7C655.945 114.761 655.184 114 654.245 114Z"
+            android:fillColor="#3845EF" />
+        <!-- Vector_7 -->
+        <path
+            android:pathData="M582.945 129H679.945L667.945 148C666.611 150 664.611 151 661.945 151H601.945C599.278 151 597.278 150 595.945 148L582.945 129Z"
+            android:fillColor="#FFFFFF" />
+        <!-- Vector_8 -->
+        <path
+            android:pathData="M583.945 159C587.945 155.667 591.945 155.667 595.945 159C599.945 162.333 603.945 162.333 607.945 159C611.945 155.667 615.945 155.667 619.945 159C623.945 162.333 627.945 162.333 631.945 159C635.945 155.667 639.945 155.667 643.945 159C647.945 162.333 651.945 162.333 655.945 159C659.945 155.667 663.945 155.667 667.945 159C671.945 162.333 675.945 162.333 679.945 159"
+            android:strokeColor="#B8C4FF"
+            android:strokeWidth="3.5"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>

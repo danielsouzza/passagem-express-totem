@@ -28,11 +28,11 @@ class TotemAppChromeViewModel @Inject constructor(
         .map { config ->
             TotemAppChromeState(
                 // Sem porto (totem a bordo): mostra o nome da embarcação no lugar do porto.
-                // Totem só rodoviário: mostra o terminal de origem.
+                // Totem só rodoviário: sem local na barra (vazio esconde a pílula de local).
                 portoNome = if (config.vendeHidroviario) {
                     config.portoNome.ifEmpty { config.embarcacaoNome }
                 } else {
-                    config.terminalNome
+                    ""
                 },
                 language = config.defaultLanguage,
             )

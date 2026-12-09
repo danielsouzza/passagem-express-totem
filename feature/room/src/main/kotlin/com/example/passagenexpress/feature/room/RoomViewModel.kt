@@ -144,7 +144,7 @@ class RoomViewModel @Inject constructor(
                 is AppResult.Failure -> _uiState.update {
                     it.copy(
                         startingSale = false,
-                        erroTransitorio = result.error.message,
+                        erroTransitorio = result.error.message.orEmpty(),
                     )
                 }
             }
@@ -227,7 +227,32 @@ class RoomViewModel @Inject constructor(
                 }
                 Mode.Livres -> RoomContentState.Livres(tipos = tiposLivresAll)
             }
-            _uiState.update { it.copy(content = content) }
+            _uiState.update { state ->
+                // Tipos livres (sem reserva no backend): já entra com 1 do primeiro tipo disponível,
+                // em qualquer modo — no modo poltronas/camarotes vale para os tipos avulsos ao lado
+                // (ex.: rede). Assento marcado e camarote exigem reserva, então nunca são
+                // auto-selecionados. Só se o cliente ainda não escolheu nada (ex.: "Tentar
+                // novamente" não sobrescreve).
+                val tiposAuto = when (content) {
+                    is RoomContentState.Livres -> content.tipos
+                    is RoomContentState.Poltronas -> content.tiposLivres
+                    is RoomContentState.Camarotes -> content.tiposLivres
+                    else -> emptyList()
+                }
+                val autoSelecao = if (state.selecionados.isEmpty()) {
+                    autoSelecaoTiposLivres(tiposAuto)
+                } else {
+                    emptyMap()
+                }
+                state.copy(
+                    content = content,
+                    selecionados = if (autoSelecao.isEmpty()) {
+                        state.selecionados
+                    } else {
+                        state.selecionados.copy(porTipo = autoSelecao)
+                    },
+                )
+            }
         }
     }
 
@@ -246,7 +271,7 @@ class RoomViewModel @Inject constructor(
                 is AppResult.Failure -> _uiState.update { state ->
                     state.copy(
                         reservaInFlight = false,
-                        erroTransitorio = r.error.message,
+                        erroTransitorio = r.error.message.orEmpty(),
                         selecionados = state.selecionados.copy(
                             porId = state.selecionados.porId.filterNot { it.id == comodo.id },
                         ),
@@ -271,7 +296,7 @@ class RoomViewModel @Inject constructor(
                 is AppResult.Failure -> _uiState.update { state ->
                     state.copy(
                         reservaInFlight = false,
-                        erroTransitorio = r.error.message,
+                        erroTransitorio = r.error.message.orEmpty(),
                         selecionados = state.selecionados.copy(
                             porId = state.selecionados.porId + comodo,
                         ),

@@ -54,7 +54,7 @@
     <string name="setup_step_modalidade_title">Sales modes</string>
     <string name="setup_step_modalidade_subtitle">Choose what this totem sells. With both enabled, customers pick boat or bus when they tap Start.</string>
     <string name="setup_modalidade_hidro">Waterway</string>
-    <string name="setup_modalidade_hidro_desc">Boat, speedboat and ferry tickets</string>
+    <string name="setup_modalidade_hidro_desc">Boat, speedboat and ferry boat tickets</string>
     <string name="setup_modalidade_rodo">Road</string>
     <string name="setup_modalidade_rodo_desc">Bus tickets</string>
     <string name="setup_modalidade_min">Select at least one mode.</string>

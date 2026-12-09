@@ -21,35 +21,42 @@ import java.time.LocalDate
 import java.time.YearMonth
 import javax.inject.Inject
 
-enum class BusSearchStage { Destino, Datas }
+/** Qual campo de local o seletor (teclado + resultados) está editando. */
+enum class CampoLocal { Origem, Destino }
 
-/** Qual data o calendário está editando (ida ou volta). */
-enum class DataEditando { Ida, Volta }
-
-sealed interface DestinosState {
-    /** Menos de 3 letras digitadas. */
-    data object Idle : DestinosState
-    data object Loading : DestinosState
-    data class Loaded(val terminais: List<Terminal>) : DestinosState
-    data class Error(val message: String) : DestinosState
+sealed interface LocaisState {
+    /** Menos de [BuscarTerminaisUseCase.MinChars] letras digitadas. */
+    data object Idle : LocaisState
+    data object Loading : LocaisState
+    data class Loaded(val terminais: List<Terminal>) : LocaisState
+    data class Error(val message: String) : LocaisState
 }
 
+/**
+ * Busca de ônibus numa tela só: origem, destino e data. A origem já vem preenchida com o terminal
+ * configurado no totem (sugestão), mas o cliente pode removê-la e escolher outra. Tocar num campo
+ * de local abre o seletor (teclado + resultados) por cima do formulário; escolher fecha o seletor.
+ */
 data class BusSearchUiState(
     val origem: LocalOnibus? = null,
-    val stage: BusSearchStage = BusSearchStage.Destino,
-    val destinoQuery: String = "",
-    val destinos: DestinosState = DestinosState.Idle,
+    /** Terminal configurado no totem — exibido como "sugestão" quando é a origem atual. */
+    val origemSugerida: LocalOnibus? = null,
     val destino: LocalOnibus? = null,
-    /** Teclado aberto no campo de destino (já abre na entrada — fluxo guiado). */
-    val keypadOpen: Boolean = true,
-    val idaEVolta: Boolean = false,
+    /** Campo em edição no seletor; null = formulário visível. */
+    val editando: CampoLocal? = null,
+    val query: String = "",
+    val resultados: LocaisState = LocaisState.Idle,
     val dataIda: LocalDate = LocalDate.now(),
-    val dataVolta: LocalDate? = null,
-    val editando: DataEditando = DataEditando.Ida,
     val visibleMonth: YearMonth = YearMonth.now(),
 ) {
+    val mesmoLocal: Boolean
+        get() = origem != null && destino != null && origem.slug == destino.slug
+
     val canSearch: Boolean
-        get() = origem != null && destino != null && (!idaEVolta || (dataVolta != null && !dataVolta.isBefore(dataIda)))
+        get() = origem != null && destino != null && !mesmoLocal
+
+    val origemEhSugestao: Boolean
+        get() = origem != null && origem.slug == origemSugerida?.slug
 }
 
 @HiltViewModel
@@ -66,116 +73,103 @@ class BusSearchViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            // Origem = terminal fixo do totem. Nova entrada no grafo = nova venda (zera a sessão).
+            // Nova entrada no grafo = nova venda (zera a sessão). O terminal do totem vira a origem
+            // sugerida — já aplicada, mas removível.
             val config = observarTotemConfig().first()
-            val origem = LocalOnibus(slug = config.terminalSlug, nome = config.terminalNome)
-            session.iniciar(origem)
-            _uiState.update { it.copy(origem = origem) }
+            val sugerida = config.terminalSlug.takeIf { it.isNotBlank() }
+                ?.let { LocalOnibus(slug = it, nome = config.terminalNome.ifBlank { it }) }
+            session.iniciar(sugerida)
+            _uiState.update { it.copy(origem = sugerida, origemSugerida = sugerida) }
         }
     }
 
-    // --- Destino ----------------------------------------------------------
+    // --- Seletor de local -------------------------------------------------
 
-    fun onOpenKeypad() = _uiState.update { it.copy(keypadOpen = true) }
+    /** Abre o seletor pro campo. Começa vazio: o cliente digita a cidade que quer. */
+    fun onAbrirSeletor(campo: CampoLocal) {
+        searchJob?.cancel()
+        _uiState.update { it.copy(editando = campo, query = "", resultados = LocaisState.Idle) }
+    }
 
-    fun onCloseKeypad() = _uiState.update { it.copy(keypadOpen = false) }
+    fun onFecharSeletor() {
+        searchJob?.cancel()
+        _uiState.update { it.copy(editando = null, query = "", resultados = LocaisState.Idle) }
+    }
 
     fun onKeypadChar(c: Char) {
-        _uiState.update { it.copy(destinoQuery = it.destinoQuery + c) }
+        _uiState.update { it.copy(query = it.query + c) }
         scheduleSearch()
     }
 
     fun onKeypadBackspace() {
-        _uiState.update { it.copy(destinoQuery = it.destinoQuery.dropLast(1)) }
+        _uiState.update { it.copy(query = it.query.dropLast(1)) }
         scheduleSearch()
     }
 
     fun onClearQuery() {
         searchJob?.cancel()
-        _uiState.update { it.copy(destinoQuery = "", destinos = DestinosState.Idle, keypadOpen = true) }
+        _uiState.update { it.copy(query = "", resultados = LocaisState.Idle) }
     }
 
     fun onRetry() = scheduleSearch(debounce = false)
 
     private fun scheduleSearch(debounce: Boolean = true) {
         searchJob?.cancel()
-        val query = _uiState.value.destinoQuery.trim()
+        val query = _uiState.value.query.trim()
         if (query.length < BuscarTerminaisUseCase.MinChars) {
-            _uiState.update { it.copy(destinos = DestinosState.Idle) }
+            _uiState.update { it.copy(resultados = LocaisState.Idle) }
             return
         }
         searchJob = viewModelScope.launch {
             if (debounce) delay(SEARCH_DEBOUNCE_MS)
-            _uiState.update { it.copy(destinos = DestinosState.Loading) }
+            _uiState.update { it.copy(resultados = LocaisState.Loading) }
             when (val result = buscarTerminais(query)) {
-                is AppResult.Success -> _uiState.update { it.copy(destinos = DestinosState.Loaded(result.value)) }
+                is AppResult.Success -> _uiState.update { it.copy(resultados = LocaisState.Loaded(result.value)) }
                 is AppResult.Failure -> _uiState.update {
-                    it.copy(destinos = DestinosState.Error(result.error.message.orEmpty()))
+                    it.copy(resultados = LocaisState.Error(result.error.message.orEmpty()))
                 }
             }
         }
     }
 
-    /** Escolheu o destino → vai pras datas (passo seguinte do mesmo formulário). */
-    fun onDestinoSelected(destino: LocalOnibus) {
-        _uiState.update { it.copy(destino = destino, keypadOpen = false, stage = BusSearchStage.Datas) }
-    }
-
-    fun onEditDestino() {
-        _uiState.update { it.copy(stage = BusSearchStage.Destino, keypadOpen = true) }
-    }
-
-    // --- Datas ------------------------------------------------------------
-
-    fun onIdaEVoltaChange(idaEVolta: Boolean) {
+    /** Escolheu um local no seletor: grava no campo em edição e volta pro formulário. */
+    fun onLocalSelecionado(local: LocalOnibus) {
         _uiState.update {
-            it.copy(
-                idaEVolta = idaEVolta,
-                // Ao ligar ida-e-volta, já leva o calendário pra escolher a volta.
-                editando = if (idaEVolta) DataEditando.Volta else DataEditando.Ida,
-                dataVolta = if (idaEVolta) it.dataVolta else null,
-                visibleMonth = YearMonth.from(if (idaEVolta) (it.dataVolta ?: it.dataIda) else it.dataIda),
-            )
+            when (it.editando) {
+                CampoLocal.Origem -> it.copy(origem = local)
+                CampoLocal.Destino -> it.copy(destino = local)
+                null -> it
+            }.copy(editando = null, query = "", resultados = LocaisState.Idle)
         }
     }
 
-    fun onEditarData(qual: DataEditando) {
-        _uiState.update {
-            val ref = if (qual == DataEditando.Ida) it.dataIda else (it.dataVolta ?: it.dataIda)
-            it.copy(editando = qual, visibleMonth = YearMonth.from(ref))
-        }
-    }
+    fun onRemoverOrigem() = _uiState.update { it.copy(origem = null) }
+
+    fun onRemoverDestino() = _uiState.update { it.copy(destino = null) }
+
+    /** Inverte origem e destino (ex.: volta pra casa). */
+    fun onInverter() = _uiState.update { it.copy(origem = it.destino, destino = it.origem) }
+
+    // --- Data -------------------------------------------------------------
 
     fun onDateSelected(date: LocalDate) {
-        _uiState.update { s ->
-            when (s.editando) {
-                DataEditando.Ida -> {
-                    // Volta antes da nova ida fica inválida → limpa.
-                    val volta = s.dataVolta?.takeIf { !it.isBefore(date) }
-                    s.copy(
-                        dataIda = date,
-                        dataVolta = volta,
-                        editando = if (s.idaEVolta && volta == null) DataEditando.Volta else DataEditando.Ida,
-                    )
-                }
-                DataEditando.Volta -> s.copy(dataVolta = date)
-            }
-        }
+        _uiState.update { it.copy(dataIda = date, visibleMonth = YearMonth.from(date)) }
     }
 
     fun onPrevMonth() = _uiState.update { it.copy(visibleMonth = it.visibleMonth.minusMonths(1)) }
 
     fun onNextMonth() = _uiState.update { it.copy(visibleMonth = it.visibleMonth.plusMonths(1)) }
 
-    /** Grava a busca na sessão; a tela navega pra lista de viagens de ida. */
+    /** Grava a busca na sessão; a tela navega pra lista de viagens de ida. Por enquanto só ida. */
     fun onSearch(): Boolean {
         val s = _uiState.value
         if (!s.canSearch) return false
         session.setBusca(
+            origem = s.origem ?: return false,
             destino = s.destino ?: return false,
-            idaEVolta = s.idaEVolta,
+            idaEVolta = false,
             dataIda = s.dataIda,
-            dataVolta = s.dataVolta,
+            dataVolta = null,
         )
         return true
     }

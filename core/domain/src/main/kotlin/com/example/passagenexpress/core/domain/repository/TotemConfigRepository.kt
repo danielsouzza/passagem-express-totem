@@ -1,6 +1,7 @@
 package com.example.passagenexpress.core.domain.repository
 
 import com.example.passagenexpress.core.domain.model.AppLanguage
+import com.example.passagenexpress.core.domain.model.MetodoPagamento
 import com.example.passagenexpress.core.domain.model.Modalidade
 import com.example.passagenexpress.core.domain.model.PaperWidth
 import com.example.passagenexpress.core.domain.model.Porto
@@ -31,6 +32,11 @@ interface TotemConfigRepository {
     suspend fun setModalidades(modalidades: Set<Modalidade>)
     /** Terminal rodoviário de origem fixo; slug vazio limpa. */
     suspend fun setTerminal(slug: String, nome: String)
+    /**
+     * Meios de pagamento oferecidos ao cliente, por modalidade. Grava só as modalidades presentes
+     * no mapa; conjuntos vazios são ignorados (a modalidade mantém o valor anterior).
+     */
+    suspend fun setMetodosPagamento(porModalidade: Map<Modalidade, Set<MetodoPagamento>>)
     suspend fun completeSetup()
     suspend fun resetSetup()
 }

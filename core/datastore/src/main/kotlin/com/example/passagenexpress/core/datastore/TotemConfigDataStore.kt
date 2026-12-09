@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.example.passagenexpress.core.domain.model.AppLanguage
+import com.example.passagenexpress.core.domain.model.MetodoPagamento
 import com.example.passagenexpress.core.domain.model.Modalidade
 import com.example.passagenexpress.core.domain.model.PaperWidth
 import com.example.passagenexpress.core.domain.model.Porto
@@ -55,6 +56,16 @@ class TotemConfigDataStore @Inject constructor(
                 ?: setOf(Modalidade.Hidroviario),
             terminalSlug = prefs[Keys.TerminalSlug].orEmpty(),
             terminalNome = prefs[Keys.TerminalNome].orEmpty(),
+            // Modalidade sem chave (totens anteriores à configuração) fica fora do mapa = padrão,
+            // todos os meios que o fluxo suporta (ver TotemConfig.metodosPagamento).
+            metodosPagamentoPorModalidade = Modalidade.entries.mapNotNull { modalidade ->
+                prefs[Keys.metodosPagamento(modalidade)]
+                    ?.split(',')
+                    ?.mapNotNull { MetodoPagamento.fromKey(it.trim()) }
+                    ?.toSet()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let { modalidade to it }
+            }.toMap(),
         )
     }
 
@@ -141,6 +152,17 @@ class TotemConfigDataStore @Inject constructor(
         }
     }
 
+    override suspend fun setMetodosPagamento(porModalidade: Map<Modalidade, Set<MetodoPagamento>>) {
+        // Pelo menos um meio por modalidade: conjunto vazio não sobrescreve o valor salvo.
+        val validos = porModalidade.filterValues { it.isNotEmpty() }
+        if (validos.isEmpty()) return
+        dataStore.edit { prefs ->
+            validos.forEach { (modalidade, metodos) ->
+                prefs[Keys.metodosPagamento(modalidade)] = metodos.joinToString(",") { m -> m.key }
+            }
+        }
+    }
+
     override suspend fun completeSetup() {
         dataStore.edit { it[Keys.SetupComplete] = true }
     }
@@ -170,5 +192,13 @@ class TotemConfigDataStore @Inject constructor(
         val Modalidades = stringPreferencesKey("totem_modalidades")
         val TerminalSlug = stringPreferencesKey("totem_terminal_slug")
         val TerminalNome = stringPreferencesKey("totem_terminal_nome")
+        private val MetodosPagamentoHidroviario = stringPreferencesKey("totem_metodos_pagamento_hidroviario")
+        private val MetodosPagamentoRodoviario = stringPreferencesKey("totem_metodos_pagamento_rodoviario")
+
+        /** Uma chave por modalidade (valor: keys de [MetodoPagamento] separadas por vírgula). */
+        fun metodosPagamento(modalidade: Modalidade): Preferences.Key<String> = when (modalidade) {
+            Modalidade.Hidroviario -> MetodosPagamentoHidroviario
+            Modalidade.Rodoviario -> MetodosPagamentoRodoviario
+        }
     }
 }

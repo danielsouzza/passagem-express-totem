@@ -36,6 +36,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +56,8 @@ import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import com.airbnb.lottie.compose.rememberLottieComposition
+import com.example.passagenexpress.core.designsystem.component.TotemCancelButton
+import com.example.passagenexpress.core.designsystem.component.TotemConfirmDialog
 import com.example.passagenexpress.core.designsystem.component.TotemPrimaryButton
 import com.example.passagenexpress.core.designsystem.component.TotemSecondaryButton
 import com.example.passagenexpress.core.designsystem.theme.TotemPalette
@@ -197,11 +201,29 @@ private fun ActionButton(
             onClick = onCancel,
             modifier = Modifier.fillMaxWidth(),
         )
-        else -> TotemSecondaryButton(
-            text = stringRes(R.string.payment_waiting_cancel),
-            onClick = onCancel,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        // "Cancelar pagamento" (vermelho, ✕) pede confirmação (C2/G3): quem já pagou não deve
+        // sair da tela antes da confirmação.
+        else -> {
+            var confirmar by remember { mutableStateOf(false) }
+            TotemCancelButton(
+                text = stringRes(R.string.payment_waiting_cancel),
+                onClick = { confirmar = true },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (confirmar) {
+                TotemConfirmDialog(
+                    title = stringRes(R.string.payment_cancel_confirm_title),
+                    message = stringRes(R.string.payment_cancel_confirm_message),
+                    primaryLabel = stringRes(R.string.payment_cancel_confirm_keep),
+                    onPrimary = { confirmar = false },
+                    dangerLabel = stringRes(R.string.payment_waiting_cancel),
+                    onDanger = {
+                        confirmar = false
+                        onCancel()
+                    },
+                )
+            }
+        }
     }
 }
 

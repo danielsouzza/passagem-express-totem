@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="payment_title">Pagamento</string>
-    <string name="payment_subtitle_route">%1$s → %2$s</string>
     <string name="payment_back">Voltar</string>
     <string name="payment_creating_order">Criando pedido…</string>
-    <string name="payment_summary_title">Resumo da viagem</string>
+    <string name="payment_summary_title">Resumo da compra</string>
     <string name="payment_summary_date">Data</string>
     <string name="payment_summary_time">Horário</string>
     <string name="payment_summary_route">Trecho</string>
@@ -38,7 +37,7 @@
     <string name="payment_pix_qr_title">Aponte a câmera do banco</string>
     <string name="payment_status_waiting">Aguardando pagamento…</string>
     <string name="payment_status_paid">Compra aprovada!</string>
-    <string name="payment_status_expired">Tempo esgotado. Gere um novo PIX.</string>
+    <string name="payment_status_expired">O tempo acabou. Nenhum valor foi cobrado.</string>
     <string name="payment_timer_label">Expira em %1$s</string>
     <string name="payment_error_create_order">Falha ao criar o pedido</string>
     <string name="payment_error_pix">Falha ao gerar o PIX</string>
@@ -78,4 +77,19 @@
     <string name="payment_waiting_auto_return">Voltando em %1$ds…</string>
     <string name="payment_waiting_buy_another">Comprar passagem</string>
     <string name="payment_waiting_await_ticket">Aguarde a impressão do seu bilhete…</string>
+    <string name="payment_summary_insurance">Seguro viagem</string>
+    <string name="payment_summary_service_fee">Taxa de serviço</string>
+    <string name="payment_pay_now">Pagar agora</string>
+    <string name="payment_summary_departure">Saída %1$s</string>
+    <string name="payment_summary_arrival">Chegada %1$s</string>
+    <string name="payment_summary_total_hint">(taxas inclusas)</string>
+    <plurals name="payment_summary_tickets">
+        <item quantity="one">%1$d passagem</item>
+        <item quantity="other">%1$d passagens</item>
+    </plurals>
+    <string name="payment_keypad_space">Espaço</string>
+    <string name="payment_keypad_shift">Maiúsculas</string>
+    <string name="payment_cancel_confirm_title">Cancelar o pagamento?</string>
+    <string name="payment_cancel_confirm_message">Se você já pagou, aguarde a confirmação nesta tela.</string>
+    <string name="payment_cancel_confirm_keep">Continuar aguardando</string>
 </resources>

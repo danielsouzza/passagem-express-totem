@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.passagenexpress.core.designsystem.component.TotemLoading
+import com.example.passagenexpress.core.designsystem.component.TotemEnviadoAoTelefone
 import com.example.passagenexpress.core.designsystem.component.TotemPrimaryButton
 import com.example.passagenexpress.core.designsystem.component.TotemScreenScaffold
 import com.example.passagenexpress.core.designsystem.component.TotemSecondaryButton
@@ -29,6 +30,9 @@ import com.example.passagenexpress.feature.print.R
 import kotlinx.coroutines.delay
 
 private const val AUTO_RETURN_SECONDS = 10
+
+/** Falha na impressão: volta sozinho ao Idle se o cliente for embora (I1). */
+private const val FAILED_AUTO_RETURN_SECONDS = 60
 
 @Composable
 fun PrintScreen(
@@ -46,6 +50,8 @@ fun PrintScreen(
             )
 
             is PrintUiState.Done -> DoneContent(onFinished = onFinished)
+
+            is PrintUiState.SemImpressora -> SemImpressoraContent(onFinished = onFinished)
 
             is PrintUiState.Failed -> FailedContent(
                 onRetry = viewModel::onRetry,
@@ -93,19 +99,58 @@ private fun DoneContent(onFinished: () -> Unit) {
     }
 }
 
+/** Sem impressora: sucesso com destaque pro envio ao telefone + aviso de impressão não realizada. */
+@Composable
+private fun SemImpressoraContent(onFinished: () -> Unit) {
+    var seconds by remember { mutableIntStateOf(AUTO_RETURN_SECONDS) }
+    LaunchedEffect(Unit) {
+        while (seconds > 0) {
+            delay(1_000)
+            seconds -= 1
+        }
+        onFinished()
+    }
+    CenteredColumn {
+        TotemEnviadoAoTelefone(
+            titulo = stringResource(R.string.print_sent_phone_title),
+            destino = null,
+            aviso = stringResource(R.string.print_no_printer_warning),
+        )
+        Text(
+            text = stringResource(R.string.print_auto_return, seconds),
+            style = MaterialTheme.typography.titleMedium,
+            color = TotemPalette.InkMuted,
+            textAlign = TextAlign.Center,
+        )
+        TotemPrimaryButton(
+            text = stringResource(R.string.print_continue),
+            onClick = onFinished,
+            trailingArrow = false,
+        )
+    }
+}
+
 @Composable
 private fun FailedContent(
     onRetry: () -> Unit,
     onFinish: () -> Unit,
 ) {
+    var seconds by remember { mutableIntStateOf(FAILED_AUTO_RETURN_SECONDS) }
+    LaunchedEffect(Unit) {
+        while (seconds > 0) {
+            delay(1_000)
+            seconds -= 1
+        }
+        onFinish()
+    }
     CenteredColumn {
-        Text(
-            text = stringResource(R.string.print_failed_title),
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.error,
-            textAlign = TextAlign.Center,
-        )
+        // Falha com impressora presente: o destaque é o envio ao telefone; a falha vira aviso.
         // Detalhe técnico (`message`) não aparece pro cliente — vai só pro logcat (PrintViewModel).
+        TotemEnviadoAoTelefone(
+            titulo = stringResource(R.string.print_sent_phone_title),
+            destino = null,
+            aviso = stringResource(R.string.print_failed_title),
+        )
         Text(
             text = stringResource(R.string.print_failed_hint),
             style = MaterialTheme.typography.bodyLarge,
@@ -114,6 +159,12 @@ private fun FailedContent(
         )
         TotemPrimaryButton(text = stringResource(R.string.print_retry), onClick = onRetry, trailingArrow = false)
         TotemSecondaryButton(text = stringResource(R.string.print_finish), onClick = onFinish)
+        Text(
+            text = stringResource(R.string.print_auto_return, seconds),
+            style = MaterialTheme.typography.titleMedium,
+            color = TotemPalette.InkMuted,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

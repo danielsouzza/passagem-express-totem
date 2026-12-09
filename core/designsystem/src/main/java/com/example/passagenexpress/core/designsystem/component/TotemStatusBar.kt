@@ -16,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,36 +60,34 @@ fun TotemStatusBar(state: TotemStatusBarState, modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.background,
     ) {
-        Row(
+        // Logo pequeno à esquerda, ações à direita (a etapa fica no cabeçalho da tela, ver
+        // TotemScreenScaffold). A pílula de local/hora saiu.
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top=TotemTheme.dimens.space24)
-                .padding(
-                    horizontal = TotemTheme.dimens.stagePaddingH
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .padding(top = TotemTheme.dimens.space24)
+                .padding(horizontal = TotemTheme.dimens.stagePaddingH),
         ) {
-            if (state.currentStep != null) {
-                StepPill(current = state.currentStep, total = state.totalSteps)
-            } else {
-                LocationPill(portoNome = state.portoNome, time = state.time)
-            }
+            TotemLogo(
+                width = 170.dp,
+                modifier = Modifier.align(Alignment.CenterStart),
+            )
             Row(
+                modifier = Modifier.align(Alignment.CenterEnd),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space8),
             ) {
                 if (state.onHomeClick != null) {
                     CircleActionButton(
                         icon = Icons.Filled.Home,
-                        description = "Início",
+                        description = stringResource(R.string.totem_home),
                         onClick = state.onHomeClick,
                     )
                 }
                 if (state.onFilterClick != null) {
                     CircleActionButton(
                         icon = Icons.Filled.FilterAlt,
-                        description = "Filtros",
+                        description = stringResource(R.string.totem_filters),
                         onClick = state.onFilterClick,
                     )
                 }
@@ -113,7 +110,7 @@ private fun CircleActionButton(
         color = TotemPalette.AccentTint,
         shape = CircleShape,
         modifier = Modifier
-            .size(TotemTheme.dimens.pillHeight)
+            .size(TotemTheme.dimens.touchTarget)
             .clip(CircleShape),
     ) {
         IconButton(onClick = onClick) {
@@ -121,86 +118,7 @@ private fun CircleActionButton(
                 imageVector = icon,
                 contentDescription = description,
                 tint = TotemPalette.Ink,
-                modifier = Modifier.size(22.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun StepPill(current: Int, total: Int) {
-    Surface(
-        color = TotemPalette.AccentTint,
-        shape = RoundedCornerShape(TotemTheme.dimens.radiusPill),
-    ) {
-        Row(
-            modifier = Modifier
-                .height(TotemTheme.dimens.pillHeight)
-                .padding(horizontal = TotemTheme.dimens.space20),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space8),
-        ) {
-            Text(
-                text = stringResource(R.string.totem_step_pill_label),
-                fontSize = 17.sp,
-                style = MaterialTheme.typography.labelSmall,
-                color = TotemPalette.InkMuted,
-            )
-            Text(
-                fontSize = 17.sp,
-                text = current.toString(),
-                style = MaterialTheme.typography.titleSmall,
-                color = TotemPalette.InkMuted,
-            )
-            Text(
-                fontSize = 17.sp,
-                text = stringResource(R.string.totem_step_pill_of),
-                style = MaterialTheme.typography.labelSmall,
-                color = TotemPalette.InkMuted,
-            )
-            Text(
-                fontSize = 17.sp,
-                text = total.toString(),
-                style = MaterialTheme.typography.titleSmall,
-                color = TotemPalette.InkMuted,
-            )
-        }
-    }
-}
-
-@Composable
-private fun LocationPill(portoNome: String, time: String) {
-    Surface(
-        color = TotemPalette.AccentTint,
-        shape = RoundedCornerShape(TotemTheme.dimens.radiusPill),
-    ) {
-        Row(
-            modifier = Modifier
-                .height(TotemTheme.dimens.pillHeight)
-                .padding(horizontal = TotemTheme.dimens.space20),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space12),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.LocationOn,
-                contentDescription = null,
-                tint = TotemPalette.Ink,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = portoNome.ifEmpty { "—" },
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                color = TotemPalette.Ink,
-            )
-            Box(
-                modifier = Modifier
-                    .size(4.dp)
-                    .background(TotemPalette.InkSoft, CircleShape),
-            )
-            Text(
-                text = time,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                color = TotemPalette.InkMuted,
+                modifier = Modifier.size(28.dp),
             )
         }
     }
@@ -211,25 +129,31 @@ private fun LanguageToggle(
     language: TotemLanguageOption,
     onLanguageChange: (TotemLanguageOption) -> Unit,
 ) {
+    // Fundo branco com contorno; idioma ativo em pílula azul com texto branco (nunca laranja com
+    // texto branco: não passa contraste).
+    val pt = language == TotemLanguageOption.Pt
     Surface(
-        color = TotemPalette.AccentTint,
+        color = TotemPalette.Paper,
         shape = RoundedCornerShape(TotemTheme.dimens.radiusPill),
+        border = androidx.compose.foundation.BorderStroke(TotemTheme.dimens.borderWide, TotemPalette.Outline),
     ) {
         Row(
             modifier = Modifier
-                .height(TotemTheme.dimens.pillHeight)
+                .height(TotemTheme.dimens.touchTarget)
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             LanguagePill(
                 label = "PT",
-                active = language == TotemLanguageOption.Pt,
+                active = pt,
+                activeColor = TotemPalette.Accent,
                 onClick = { onLanguageChange(TotemLanguageOption.Pt) },
             )
             Spacer(Modifier.width(2.dp))
             LanguagePill(
                 label = "EN",
-                active = language == TotemLanguageOption.En,
+                active = !pt,
+                activeColor = TotemPalette.Accent,
                 onClick = { onLanguageChange(TotemLanguageOption.En) },
             )
         }
@@ -237,9 +161,9 @@ private fun LanguageToggle(
 }
 
 @Composable
-private fun LanguagePill(label: String, active: Boolean, onClick: () -> Unit) {
-    val container = if (active) TotemPalette.Accent else Color.Transparent
-    val content = if (active) TotemPalette.Paper else TotemPalette.InkMuted
+private fun LanguagePill(label: String, active: Boolean, activeColor: Color, onClick: () -> Unit) {
+    val container = if (active) activeColor else Color.Transparent
+    val content = if (active) TotemPalette.Paper else TotemPalette.Ink2
     Surface(
         color = container,
         contentColor = content,
@@ -250,8 +174,8 @@ private fun LanguagePill(label: String, active: Boolean, onClick: () -> Unit) {
     ) {
         Box(
             modifier = Modifier
-                .height(40.dp)
-                .padding(horizontal = TotemTheme.dimens.space16),
+                .height(54.dp)
+                .padding(horizontal = TotemTheme.dimens.space20),
             contentAlignment = Alignment.Center,
         ) {
             Text(

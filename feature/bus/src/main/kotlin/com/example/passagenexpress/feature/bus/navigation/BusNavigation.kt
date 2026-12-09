@@ -13,7 +13,6 @@ import androidx.navigation.compose.navigation
 import androidx.navigation.navArgument
 import com.example.passagenexpress.feature.bus.BusSaleSession
 import com.example.passagenexpress.feature.bus.Sentido
-import com.example.passagenexpress.feature.bus.choice.ModalChoiceScreen
 import com.example.passagenexpress.feature.bus.passengers.BusPassengersScreen
 import com.example.passagenexpress.feature.bus.payment.BusPaymentScreen
 import com.example.passagenexpress.feature.bus.print.BusPrintScreen
@@ -25,9 +24,6 @@ import com.example.passagenexpress.feature.bus.trips.BusTripsScreen
 import com.example.passagenexpress.feature.bus.trips.BusTripsViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-
-/** Tela "barco ou ônibus?" (só quando o totem vende as duas modalidades). */
-const val MODAL_CHOICE_ROUTE = "modal_choice"
 
 /** Grafo aninhado do fluxo de ônibus — entrar nele = nova venda; sair dele = sessão encerrada. */
 const val BUS_GRAPH_ROUTE = "bus"
@@ -62,16 +58,6 @@ class BusFlowViewModel @Inject constructor(
 private fun flowViewModel(navController: NavHostController, entry: NavBackStackEntry): BusFlowViewModel {
     val parent = remember(entry) { navController.getBackStackEntry(BUS_GRAPH_ROUTE) }
     return hiltViewModel(parent)
-}
-
-fun NavGraphBuilder.modalChoiceScreen(
-    onBoat: () -> Unit,
-    onBus: () -> Unit,
-    onBack: () -> Unit,
-) {
-    composable(MODAL_CHOICE_ROUTE) {
-        ModalChoiceScreen(onBoat = onBoat, onBus = onBus, onBack = onBack)
-    }
 }
 
 /**

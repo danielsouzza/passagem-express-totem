@@ -49,7 +49,7 @@
     <string name="passenger_lookup_loading">Buscando passageiro…</string>
     <string name="passenger_lookup_found">Dados carregados do CPF</string>
     <string name="passenger_doc_modal_title">Informe seu documento</string>
-    <string name="passenger_doc_modal_subtitle">Buscamos seus dados automaticamente.</string>
+    <string name="passenger_doc_modal_subtitle">Se você já tem cadastro, buscamos seu nome.</string>
     <string name="passenger_doc_searching">Buscando seus dados…</string>
     <string name="passenger_modal_step_name">Qual é o seu nome?</string>
     <string name="passenger_modal_step_phone">Qual é o seu celular?</string>
@@ -71,4 +71,27 @@
     <string name="passenger_keypad_space">Espaço</string>
     <string name="passenger_keypad_shift">Maiúsculas</string>
     <string name="passenger_total_label">Total</string>
+    <string name="passenger_error_name_invalid">Informe nome e sobrenome, só com letras</string>
+    <string name="passenger_error_name_too_long">O nome pode ter no máximo %1$d caracteres</string>
+    <string name="passenger_insurance_title">Adicionar seguro viagem</string>
+    <string name="passenger_insurance_subtitle">Viajar sem imprevistos?</string>
+    <string name="passenger_insurance_checkbox">Sim, adicionar seguro</string>
+    <string name="passenger_insurance_yes_include">Sim, incluir %1$s</string>
+    <string name="passenger_insurance_no_thanks">Não, obrigado</string>
+    <string name="passenger_insurance_details">Mais detalhes</string>
+    <string name="passenger_insurance_details_close">Fechar</string>
+    <string name="passenger_insurance_fixed">+ %1$s</string>
+    <string name="passenger_insurance_question">Deseja incluir o seguro viagem?</string>
+    <string name="passenger_insurance_add">Incluir seguro</string>
+    <string name="passenger_insurance_decline">Continuar sem seguro</string>
+    <string name="passenger_insurance_all_passengers">Total do seguro</string>
+    <string name="passenger_insurance_benefit_1">Cobertura para acidentes pessoais durante a viagem</string>
+    <string name="passenger_insurance_benefit_2">Contratação simples, junto com a passagem</string>
+    <string name="passenger_insurance_benefit_3">Cobre os passageiros elegíveis da compra</string>
+    <string name="passenger_lookup_confirm_title">É você?</string>
+    <string name="passenger_lookup_confirm_message">Encontramos um cadastro com este documento. Se for você, preenchemos seus dados.</string>
+    <string name="passenger_lookup_confirm_documento">Documento:</string>
+    <string name="passenger_lookup_confirm_telefone">Telefone:</string>
+    <string name="passenger_lookup_confirm_yes">Sim, sou eu</string>
+    <string name="passenger_lookup_confirm_no">Não sou eu</string>
 </resources>

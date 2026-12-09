@@ -9,10 +9,17 @@ data class PaymentUiState(
     val totalPassageiros: Int = 0,
     val totalPassagens: Double = 0.0,
     val totalTaxas: Double = 0.0,
+    /** Seguro contratado (do pedido criado no backend). */
+    val valorSeguro: Double = 0.0,
+    /** Taxa de serviço (do pedido criado no backend). */
+    val valorTaxaServico: Double = 0.0,
+    /** Total a pagar: `total` do pedido no backend (com seguro + taxa de serviço) assim que criado. */
     val total: Double = 0.0,
     val orderStage: OrderStage = OrderStage.Creating,
     val pedido: Pedido? = null,
     val selectedMethod: PaymentMethod = PaymentMethod.Pix,
+    /** Métodos liberados pelo operador (Configurações). Com um só, o seletor some. */
+    val metodosDisponiveis: List<PaymentMethod> = PaymentMethod.entries,
     val contactForm: ContactForm = ContactForm(),
     val pix: Pagamento.Pix? = null,
     val pixStage: PixStage = PixStage.Idle,
@@ -21,6 +28,7 @@ data class PaymentUiState(
     val paymentApproved: PaymentApproved? = null,
     val card: CardState = CardState(),
 )
+
 
 /**
  * Formulário do contato exibido no card de PIX — pré-preenchido com o passageiro #1
@@ -31,7 +39,10 @@ data class ContactForm(
     val cpfDisplay: String = "",
     val nomeError: String? = null,
     val cpfError: String? = null,
+    /** Teclado numérico do CPF aberto. */
     val keypadOpen: Boolean = false,
+    /** Teclado alfabético do nome aberto (G1: sem teclado nativo do Android). */
+    val nameKeypadOpen: Boolean = false,
 )
 
 /** Estado inicial: criando o pedido após chegar na tela. */

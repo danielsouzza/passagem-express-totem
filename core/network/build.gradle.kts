@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.serialization)
@@ -19,19 +21,8 @@ android {
 
         // HTTPS direto — o servidor responde 301 quando bate em HTTP, e o follow
         // do OkHttp convertia POST→GET, descartando o body. Cortando a etapa pra evitar.
-        // URL da API: padrão homologação. Sobrescreva com -Ppassagenexpress.apiBaseUrl=... (o CI da
-        // develop aponta pra https://app.developer.techrios.online/; ver android-develop.yml)
-        // ou em ~/.gradle/gradle.properties pra dev local (ex.: http://techrios.localhost/).
-        buildConfigField(
-            "String",
-            "API_BASE_URL",
-            "\"${providers.gradleProperty("passagenexpress.apiBaseUrl").orElse("https://app.homologacao.techrios.online/").get()}\""
-        )
-        buildConfigField(
-            "String",
-            "API_TOKEN",
-            "\"${providers.gradleProperty("passagenexpress.apiToken").orElse("").get()}\""
-        )
+        buildConfigField("String", "API_BASE_URL", "\"${apiConfig("passagenexpress.apiBaseUrl", "PASSAGENEXPRESS_API_BASE_URL", obrigatorio = true)}\"")
+        buildConfigField("String", "API_TOKEN", "\"${apiConfig("passagenexpress.apiToken", "PASSAGENEXPRESS_API_TOKEN")}\"")
     }
 
     buildFeatures {
@@ -66,4 +57,29 @@ dependencies {
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
+}
+
+/**
+ * Config da API, sem valor fixo no código. Ordem:
+ *  1. `local.properties` na raiz (dev local; não versionado);
+ *  2. `-P<chave>=...` (CI — os workflows passam o valor das variáveis/segredos do GitHub);
+ *  3. variável de ambiente [env].
+ */
+fun apiConfig(chave: String, env: String, obrigatorio: Boolean = false): String {
+    val local = rootProject.file("local.properties")
+        .takeIf { it.exists() }
+        ?.let { f -> Properties().apply { f.inputStream().use(::load) } }
+        ?.getProperty(chave)
+    val valor = sequenceOf(
+        local,
+        providers.gradleProperty(chave).orNull,
+        providers.environmentVariable(env).orNull,
+    ).firstOrNull { !it.isNullOrBlank() }?.trim()
+    if (valor == null && obrigatorio) {
+        throw GradleException(
+            "$chave não definido. Dev local: coloque $chave=... no local.properties da raiz " +
+                "(veja local.properties.example). CI: passe -P$chave=... ou a variável $env.",
+        )
+    }
+    return valor.orEmpty()
 }

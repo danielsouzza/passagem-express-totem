@@ -1,16 +1,22 @@
 package com.example.passagenexpress.feature.passenger
 
+import com.example.passagenexpress.core.domain.validation.TelefoneBr
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.passagenexpress.core.common.result.AppResult
+import com.example.passagenexpress.core.domain.model.SeguroOferta
 import com.example.passagenexpress.core.domain.model.TipoDocumento
+import com.example.passagenexpress.core.domain.model.precoDoComodo
 import com.example.passagenexpress.core.domain.usecase.BuscarPassageiroUseCase
+import com.example.passagenexpress.core.domain.validation.DadoMascarado
+import com.example.passagenexpress.core.domain.validation.NomePassageiro
 import com.example.passagenexpress.feature.passenger.format.DocumentoMask
 import com.example.passagenexpress.feature.passenger.format.PhoneMask
 import com.example.passagenexpress.feature.passenger.format.BirthdateMask
 import com.example.passagenexpress.feature.passenger.format.parseBirthdate
 import com.example.passagenexpress.feature.passenger.navigation.decodeInicioVendaArg
+import com.example.passagenexpress.feature.passenger.navigation.decodeTrechoDaVenda
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,7 +35,7 @@ class PassengerViewModel @Inject constructor(
         savedStateHandle.get<String>(ARG_INICIO_VENDA).orEmpty()
     ).toDomain()
 
-    /** Pass-through: a tela passenger não consome Trecho, só repassa pra Payment. */
+    /** Argumento do trecho, repassado à etapa de pagamento. */
     private val rawTrechoArg: String = savedStateHandle.get<String>(ARG_TRECHO).orEmpty()
 
     private val _uiState = MutableStateFlow(
@@ -37,6 +43,8 @@ class PassengerViewModel @Inject constructor(
             val forms = inicioVenda.comodos.map { comodo -> PassageiroForm(comodo = comodo) }
             PassengerUiState(
                 trechoId = inicioVenda.trechoId,
+                seguro = inicioVenda.seguro,
+                valoresSeguroPorComodo = calcularValoresSeguro(),
                 forms = forms,
                 // Ao entrar, já abre o modal guiado no passo do documento, com o teclado pronto.
                 modalStep = if (forms.isEmpty()) null else PassengerModalStep.Documento,
@@ -46,12 +54,23 @@ class PassengerViewModel @Inject constructor(
     )
     val uiState: StateFlow<PassengerUiState> = _uiState.asStateFlow()
 
+    private fun calcularValoresSeguro(): Map<Long, Double> {
+        val oferta = inicioVenda.seguro ?: return emptyMap()
+        val trecho = decodeTrechoDaVenda(rawTrechoArg)
+        return inicioVenda.comodos
+            .filter { SeguroOferta.itemPodeContratar(it.tipoComodidadeId) }
+            .associate { comodo ->
+                comodo.id to oferta.valorPara(trecho.precoDoComodo(comodo.valor, comodo.tipoComodidadeId))
+            }
+            .filterValues { it > 0.0 }
+    }
+
     /** Reabre o modal guiado (a partir do documento) do passageiro ativo — ex.: tocar no campo doc. */
     fun onOpenDocModal() = _uiState.update {
         it.copy(modalStep = PassengerModalStep.Documento, keypadField = KeypadField.Documento(it.activeIndex))
     }
 
-    fun onCloseModal() = _uiState.update { it.copy(modalStep = null, keypadField = null) }
+    fun onCloseModal() = _uiState.update { it.copy(modalStep = null, keypadField = null, lookupConfirm = null) }
 
     /**
      * "Próximo/Concluir" do modal. Valida o campo do passo atual; se ok avança:
@@ -65,6 +84,8 @@ class PassengerViewModel @Inject constructor(
         val form = state.forms.getOrNull(idx) ?: return
         when (step) {
             PassengerModalStep.Documento -> {
+                // Toque duplo em "Próximo" com a busca em voo dispararia duas buscas/dois "É você?".
+                if (state.cpfLookupInFlight) return
                 val rawDoc = DocumentoMask.digitsOnly(form.documentoDisplay, form.tipoDocumento)
                 if (!DocumentoMask.isValid(rawDoc, form.tipoDocumento)) {
                     setActiveError { it.copy(documento = if (rawDoc.isEmpty()) ERROR_DOC_REQUIRED else ERROR_DOC_INVALID) }
@@ -73,15 +94,16 @@ class PassengerViewModel @Inject constructor(
                 lookupPassageiro(idx, form.tipoDocumento, rawDoc, fromModal = true)
             }
             PassengerModalStep.Nome -> {
-                if (form.nome.trim().length < 2) {
-                    setActiveError { it.copy(nome = ERROR_NAME_REQUIRED) }
+                val nomeErro = nomeError(form.nome)
+                if (nomeErro != null) {
+                    setActiveError { it.copy(nome = nomeErro) }
                     return
                 }
                 goToStep(PassengerModalStep.Telefone, idx)
             }
             PassengerModalStep.Telefone -> {
                 val phone = PhoneMask.digitsOnly(form.telefoneDisplay)
-                if (phone.length !in 10..11) {
+                if (!TelefoneBr.valido(phone)) {
                     setActiveError { it.copy(telefone = if (phone.isEmpty()) ERROR_PHONE_REQUIRED else ERROR_PHONE_INVALID) }
                     return
                 }
@@ -118,6 +140,16 @@ class PassengerViewModel @Inject constructor(
         it.copy(tipoDocumento = tipo, documentoDisplay = "", errors = it.errors.copy(documento = null))
     }
 
+    fun onSelecionarSeguro(selecionado: Boolean) = _uiState.update {
+        it.copy(seguroSelecionado = selecionado, seguroRespondido = true)
+    }
+
+    fun onResponderSeguro(incluir: Boolean) {
+        if (_uiState.value.seguroModalVisivel) onSubmit(respostaSeguro = incluir)
+    }
+
+    fun onFecharSeguro() = _uiState.update { it.copy(seguroModalVisivel = false) }
+
     fun onChangeNome(value: String) = updateActiveForm {
         it.copy(nome = value, errors = it.errors.copy(nome = null))
     }
@@ -147,7 +179,7 @@ class PassengerViewModel @Inject constructor(
      */
     fun onAdvance() {
         val state = _uiState.value
-        if (state.submitting) return
+        if (state.submitting || state.seguroModalVisivel) return
         val idx = state.activeIndex
         val form = state.forms.getOrNull(idx) ?: return onSubmit()
         // Extra deixado em branco: marca como "vou sozinho" e segue.
@@ -212,16 +244,27 @@ class PassengerViewModel @Inject constructor(
 
     fun onKeypadDigit(digit: Char) {
         val field = _uiState.value.keypadField ?: return
-        if (!digit.isDigit()) return
         if (field is KeypadField.Nome) return // teclado numérico não escreve em Nome
+        // RG aceita 'X' (tecla extra do teclado numérico); demais campos só dígitos.
+        val okDoc = field is KeypadField.Documento &&
+            _uiState.value.forms.getOrNull(field.formIndex)?.let { DocumentoMask.aceita(digit, it.tipoDocumento) } == true
+        if (!digit.isDigit() && !okDoc) return
         applyKeypadEdit(field) { current -> current + digit }
     }
 
     /** Single-char input vindo do teclado alfanumérico (Nome). */
     fun onKeypadChar(char: Char) {
         val field = _uiState.value.keypadField ?: return
+        if (field is KeypadField.Documento) {
+            // Passaporte usa o teclado alfanumérico: letras/números, normalizados no mask.
+            val tipo = _uiState.value.forms.getOrNull(field.formIndex)?.tipoDocumento ?: return
+            if (!DocumentoMask.aceita(char, tipo)) return
+            applyKeypadEdit(field) { current -> current + char }
+            return
+        }
         if (field !is KeypadField.Nome) return
-        applyKeypadEdit(field) { current -> current + char }
+        // Bloqueia acima do máximo (NomePassageiro.MAX_CARACTERES) e caracteres que não entram em nome.
+        applyKeypadEdit(field) { current -> if (NomePassageiro.podeDigitar(current, char)) current + char else current }
     }
 
     fun onKeypadBackspace() {
@@ -247,15 +290,10 @@ class PassengerViewModel @Inject constructor(
         }
     }
 
-    fun onSubmit() {
+    private fun onSubmit(respostaSeguro: Boolean? = null) {
         val current = _uiState.value
         if (current.submitting) return
-        // Descarta ocupantes extras removidos ("vou sozinho") e extras deixados totalmente em branco.
-        val kept = current.forms.filterIndexed { i, f ->
-            val extra = current.isExtraOccupant(i)
-            !(extra && (f.skipped || f.documentoDisplay.isBlank()))
-        }
-        val validatedForms = kept.map { validate(it) }
+        val validatedForms = current.passageirosDaCompra.map(::validate)
         val hasFormErrors = validatedForms.any { !it.errors.isEmpty() }
         if (hasFormErrors) {
             val firstBadIdx = validatedForms.indexOfFirst { !it.errors.isEmpty() }.coerceAtLeast(0)
@@ -267,19 +305,30 @@ class PassengerViewModel @Inject constructor(
                     modalStep = PassengerModalStep.Documento,
                     keypadField = KeypadField.Documento(firstBadIdx),
                     erroGeral = null,
+                    seguroModalVisivel = false,
                 )
             }
             return
         }
-        val derivedContato = deriveContato(validatedForms.firstOrNull())
+        // P5: o diálogo só aparece como rede de segurança se o cliente não respondeu no card.
+        if (current.valorSeguro > 0.0 && !current.seguroSelecionado && !current.seguroRespondido && respostaSeguro == null) {
+            _uiState.update { it.copy(seguroModalVisivel = true, modalStep = null, keypadField = null) }
+            return
+        }
+        val incluirSeguro = current.valorSeguro > 0.0 && (respostaSeguro ?: current.seguroSelecionado)
+        val passageiros = validatedForms.map { form ->
+            form.copy(seguro = incluirSeguro && form.comodo.id in current.valoresSeguroPorComodo)
+        }
+        val derivedContato = deriveContato(passageiros.firstOrNull())
         _uiState.update {
             it.copy(
-                forms = validatedForms,
+                seguroSelecionado = incluirSeguro,
+                seguroModalVisivel = false,
                 erroGeral = null,
                 submitting = true,
                 completed = PassengerCompleted(
                     trechoId = inicioVenda.trechoId,
-                    passageiros = validatedForms,
+                    passageiros = passageiros,
                     contato = derivedContato,
                     rawTrechoArg = rawTrechoArg,
                 ),
@@ -323,7 +372,7 @@ class PassengerViewModel @Inject constructor(
         viewModelScope.launch {
             val result = buscarPassageiro(tipo, rawDoc)
             _uiState.update { state ->
-                val passageiro = (result as? AppResult.Success)?.value
+                val passageiro = (result as? AppResult.Success)?.value?.takeIf { it.nome.isNotBlank() }
                 if (passageiro == null) {
                     // Não achou: no modal, segue guiando campo a campo (próximo = Nome).
                     if (fromModal && state.modalStep == PassengerModalStep.Documento) {
@@ -336,23 +385,79 @@ class PassengerViewModel @Inject constructor(
                         state.copy(cpfLookupInFlight = false)
                     }
                 } else {
-                    val forms = state.forms.mapIndexed { i, f ->
-                        if (i != formIndex) f else f.copy(
-                            nome = passageiro.nome.ifBlank { f.nome },
+                    // Achou: não preenche nada ainda (LGPD). Mostra "É você?" com o nome e com
+                    // documento/telefone mascarados; só preenche se o cliente confirmar.
+                    state.copy(
+                        cpfLookupInFlight = false,
+                        lookupConfirm = LookupConfirm(
+                            formIndex = formIndex,
+                            nome = NomePassageiro.normalizar(passageiro.nome),
+                            documentoMascarado = DadoMascarado.documento(rawDoc),
+                            telefoneMascarado = DadoMascarado.telefone(passageiro.telefone),
                             telefoneDisplay = passageiro.telefone
-                                .takeIf { it.isNotBlank() }
-                                ?.let { PhoneMask.applyMask(it) }
-                                ?: f.telefoneDisplay,
-                            nascimentoDisplay = passageiro.dataNascimento
-                                ?.let { BirthdateMask.format(it) }
-                                ?: f.nascimentoDisplay,
-                        )
-                    }
-                    // Achou: preenche e, se veio do modal, fecha o modal e mostra o formulário inline
-                    // preenchido pra revisão/edição (SEM auto-avançar pro próximo passageiro).
-                    val filled = state.copy(cpfLookupInFlight = false, forms = forms)
-                    if (fromModal) filled.copy(modalStep = null, keypadField = null) else filled
+                                .takeIf { PhoneMask.digitsOnly(it).length in 10..11 }
+                                ?.let { PhoneMask.applyMask(it) },
+                            nascimentoDisplay = passageiro.dataNascimento?.let { BirthdateMask.format(it) },
+                            fromModal = fromModal,
+                        ),
+                    )
                 }
+            }
+        }
+    }
+
+    /** Resposta do "É você?". Sim: preenche nome, telefone e nascimento do cadastro. Não: segue guiando pelo nome. */
+    fun onConfirmarLookup(confirmado: Boolean) {
+        _uiState.update { state ->
+            val confirm = state.lookupConfirm ?: return@update state
+            val formIndex = confirm.formIndex
+            val semConfirm = state.copy(lookupConfirm = null)
+            if (formIndex !in state.forms.indices) return@update semConfirm
+            if (!confirmado) {
+                return@update if (confirm.fromModal && state.modalStep == PassengerModalStep.Documento) {
+                    semConfirm.copy(
+                        modalStep = PassengerModalStep.Nome,
+                        keypadField = KeypadField.Nome(formIndex),
+                    )
+                } else {
+                    semConfirm
+                }
+            }
+            val forms = state.forms.mapIndexed { i, f ->
+                if (i != formIndex) f else f.copy(
+                    nome = confirm.nome,
+                    telefoneDisplay = confirm.telefoneDisplay ?: f.telefoneDisplay,
+                    nascimentoDisplay = confirm.nascimentoDisplay ?: f.nascimentoDisplay,
+                    errors = f.errors.copy(
+                        nome = null,
+                        telefone = if (confirm.telefoneDisplay != null) null else f.errors.telefone,
+                        nascimento = if (confirm.nascimentoDisplay != null) null else f.errors.nascimento,
+                    ),
+                )
+            }
+            val filled = semConfirm.copy(forms = forms)
+            if (!confirm.fromModal) return@update filled
+            // Segue o modal a partir do primeiro campo que falta. Se o nome do cadastro for
+            // inválido (ex.: sem sobrenome — o backend recusa), volta pro passo do nome com o erro.
+            val f = forms[formIndex]
+            val nomeErro = nomeError(f.nome)
+            val phone = PhoneMask.digitsOnly(f.telefoneDisplay)
+            val falta = when {
+                nomeErro != null -> PassengerModalStep.Nome
+                phone.length !in 10..11 -> PassengerModalStep.Telefone
+                parseBirthdate(f.nascimentoDisplay) == null -> PassengerModalStep.Nascimento
+                else -> null
+            }
+            when {
+                falta == null -> filled.copy(modalStep = null, keypadField = null)
+                falta == PassengerModalStep.Nome -> filled.copy(
+                    forms = forms.mapIndexed { i, ff ->
+                        if (i == formIndex) ff.copy(errors = ff.errors.copy(nome = nomeErro)) else ff
+                    },
+                    modalStep = falta,
+                    keypadField = keypadFieldFor(falta, formIndex),
+                )
+                else -> filled.copy(modalStep = falta, keypadField = keypadFieldFor(falta, formIndex))
             }
         }
     }
@@ -423,10 +528,10 @@ class PassengerViewModel @Inject constructor(
             !DocumentoMask.isValid(docDigits, form.tipoDocumento) -> ERROR_DOC_INVALID
             else -> null
         }
-        val nomeError = if (form.nome.trim().length < 2) ERROR_NAME_REQUIRED else null
+        val nomeError = nomeError(form.nome)
         val phoneError = when {
             phoneDigits.isEmpty() -> ERROR_PHONE_REQUIRED
-            phoneDigits.length !in 10..11 -> ERROR_PHONE_INVALID
+            !TelefoneBr.valido(phoneDigits) -> ERROR_PHONE_INVALID
             else -> null
         }
         val dateError = when {
@@ -444,6 +549,14 @@ class PassengerViewModel @Inject constructor(
         )
     }
 
+    /** Regra única de nome (core/domain) mapeada para os códigos de erro da tela. */
+    private fun nomeError(nome: String): String? = when (NomePassageiro.validar(nome)) {
+        null -> null
+        NomePassageiro.Erro.Obrigatorio -> ERROR_NAME_REQUIRED
+        NomePassageiro.Erro.Invalido -> ERROR_NAME_INVALID
+        NomePassageiro.Erro.Longo -> ERROR_NAME_TOO_LONG
+    }
+
     companion object {
         const val ARG_TRECHO = "trechoJson"
         const val ARG_INICIO_VENDA = "inicioVendaJson"
@@ -451,6 +564,8 @@ class PassengerViewModel @Inject constructor(
         const val ERROR_DOC_REQUIRED = "doc_required"
         const val ERROR_DOC_INVALID = "doc_invalid"
         const val ERROR_NAME_REQUIRED = "name_required"
+        const val ERROR_NAME_INVALID = "name_invalid"
+        const val ERROR_NAME_TOO_LONG = "name_too_long"
         const val ERROR_PHONE_REQUIRED = "phone_required"
         const val ERROR_PHONE_INVALID = "phone_invalid"
         const val ERROR_BIRTH_REQUIRED = "birth_required"

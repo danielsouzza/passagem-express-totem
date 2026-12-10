@@ -5,7 +5,10 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.passagenexpress.core.common.result.AppResult
+import com.example.passagenexpress.core.designsystem.component.mascararTelefone
 import com.example.passagenexpress.core.domain.usecase.ImprimirPdfUseCase
+import com.example.passagenexpress.core.domain.usecase.VerificarImpressoraUseCase
+import com.example.passagenexpress.feature.bus.BusSaleSession
 import com.example.passagenexpress.core.domain.usecase.onibus.ObterBoardingPassUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -22,6 +25,9 @@ sealed interface BusPrintState {
     data object Imprimindo : BusPrintState
     data object Concluido : BusPrintState
     data object Falhou : BusPrintState
+
+    /** Emitido, mas sem impressora conectada: não tenta imprimir; o bilhete foi enviado ao telefone/e-mail. */
+    data object SemImpressora : BusPrintState
 }
 
 @HiltViewModel
@@ -29,7 +35,16 @@ class BusPrintViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val obterBoardingPass: ObterBoardingPassUseCase,
     private val imprimirPdf: ImprimirPdfUseCase,
+    private val verificarImpressora: VerificarImpressoraUseCase,
+    session: BusSaleSession,
 ) : ViewModel() {
+
+    /** Telefone mascarado e e-mail do contato, pra confirmar onde o bilhete chegou. */
+    val destinoEnvio: String? = session.value.contato?.let { c ->
+        listOfNotNull(mascararTelefone(c.telefone), c.email.takeIf { it.isNotBlank() })
+            .joinToString(" · ")
+            .ifBlank { null }
+    }
 
     private val pedidoId: Long = savedStateHandle.get<Long>(ARG_PEDIDO_ID) ?: 0L
 
@@ -54,6 +69,11 @@ class BusPrintViewModel @Inject constructor(
                 return@launch
             }
             pdf = documento
+            if (!verificarImpressora()) {
+                Log.w(TAG, "Sem impressora conectada (pedido=$pedidoId): impressão não realizada")
+                _state.value = BusPrintState.SemImpressora
+                return@launch
+            }
             _state.value = BusPrintState.Imprimindo
             when (val r = imprimirPdf(documento)) {
                 is AppResult.Success -> _state.value = BusPrintState.Concluido

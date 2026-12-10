@@ -2,7 +2,9 @@ package com.example.passagenexpress.core.designsystem.component
 
 import android.content.res.Configuration
 import android.view.ContextThemeWrapper
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
@@ -28,9 +30,15 @@ fun ProvideDialogLocale(content: @Composable () -> Unit) {
         val config = Configuration(context.resources.configuration).apply { setLocale(locale) }
         ContextThemeWrapper(context, 0).apply { applyOverrideConfiguration(config) }
     }
+    // A Dialog é outra janela: o rastreio de toque da raiz não a enxerga. Reportamos aqui também,
+    // pra que digitar num modal conte como atividade no timeout de inatividade (C1).
+    val onActivity = LocalTotemUserActivity.current
     CompositionLocalProvider(
         LocalContext provides localizedContext,
         LocalConfiguration provides localizedContext.resources.configuration,
-        content = content,
-    )
+    ) {
+        Box(modifier = Modifier.trackUserActivity(onActivity), propagateMinConstraints = true) {
+            content()
+        }
+    }
 }

@@ -5,6 +5,7 @@ import com.example.passagenexpress.core.data.remote.api.PedidoApi
 import com.example.passagenexpress.core.data.remote.callEnvelope
 import com.example.passagenexpress.core.data.remote.callEnvelopeNullable
 import com.example.passagenexpress.core.data.remote.callRaw
+import com.example.passagenexpress.core.data.remote.dto.parseBilheteMapeado
 import com.example.passagenexpress.core.data.remote.dto.parsePedidoStatus
 import com.example.passagenexpress.core.data.remote.dto.toDomain
 import com.example.passagenexpress.core.data.remote.dto.toDto
@@ -48,5 +49,8 @@ class PedidoRepositoryImpl @Inject constructor(
         callEnvelope({ api.obterStatus(pedidoId) }) { it.toPassagens() }
 
     override suspend fun obterBilheteMapeado(passageiroViagemId: Long): AppResult<BilheteMapeado> =
-        callRaw({ api.obterBilheteMapeado(passageiroViagemId) }) { it.toDomain() }
+        callRaw({ api.obterBilheteMapeado(passageiroViagemId) }) { parseBilheteMapeado(it) }
+
+    override suspend fun cancelarPedido(pedidoId: Long): AppResult<Unit> =
+        callEnvelopeNullable({ api.cancelarPedido(pedidoId) }) { }
 }

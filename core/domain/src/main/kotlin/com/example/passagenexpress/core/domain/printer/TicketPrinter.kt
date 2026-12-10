@@ -12,6 +12,13 @@ interface TicketPrinter {
     /** Dispositivos USB conectados (usado no setup pra escolher/configurar a impressora). */
     fun listDevices(): List<UsbPrinterDevice>
 
+    /**
+     * Há impressora pronta pra imprimir? A configurada (VID/PID salvos) conectada ou, sem config,
+     * algum dispositivo USB com interface de impressora. Só olha o que está plugado — não pede
+     * permissão USB (permissão negada aparece como falha na impressão, não como "sem impressora").
+     */
+    suspend fun isConnected(): Boolean
+
     /** Monta e imprime um bilhete. Resolve o device pelo VID/PID salvo na config. */
     suspend fun print(bilhete: BilheteMapeado): AppResult<Unit>
 

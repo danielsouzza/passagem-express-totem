@@ -7,9 +7,12 @@ import com.example.passagenexpress.core.domain.model.onibus.PassageiroOnibus
 import com.example.passagenexpress.core.domain.model.onibus.TipoDocOnibus
 import com.example.passagenexpress.core.domain.model.onibus.TipoViagemOnibus
 import com.example.passagenexpress.core.domain.model.onibus.ViagemOnibus
+import com.example.passagenexpress.feature.bus.passengers.aceitarCharDocumento
 import com.example.passagenexpress.feature.bus.passengers.cpfValido
 import com.example.passagenexpress.feature.bus.passengers.parseNascimento
 import com.example.passagenexpress.feature.bus.payment.BusPaymentViewModel
+import com.example.passagenexpress.feature.bus.search.semAcentos
+import com.example.passagenexpress.feature.bus.ui.duracaoMinutos
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -72,5 +75,35 @@ class BusRulesTest {
         assertEquals(listOf(p1, p2), pedido.itensVolta.map { it.passageiro })
         // Total exibido = 6 assentos × R$ 100 + 13%.
         assertEquals(678.0, state.totalExibido, 0.001)
+    }
+
+    @Test
+    fun `duracao - le os formatos do back e cai pra saida-chegada`() {
+        assertEquals(390, duracaoMinutos("6h 30m"))
+        assertEquals(390, duracaoMinutos("06:30"))
+        assertEquals(360, duracaoMinutos("6h"))
+        assertEquals(45, duracaoMinutos("45m"))
+        assertEquals(390, duracaoMinutos("6H30MIN"))
+        val saida = LocalDateTime.of(2026, 12, 10, 8, 0)
+        assertEquals(150, duracaoMinutos("", saida, saida.plusMinutes(150)))
+        assertEquals(150, duracaoMinutos("??", saida, saida.plusMinutes(150)))
+        assertNull(duracaoMinutos("", saida, null))
+    }
+
+    @Test
+    fun `rg - X so como ultimo caractere`() {
+        assertEquals("12345X", aceitarCharDocumento(TipoDocOnibus.Rg, "12345", 'x'))
+        assertNull(aceitarCharDocumento(TipoDocOnibus.Rg, "", 'X'))
+        assertNull(aceitarCharDocumento(TipoDocOnibus.Rg, "12345X", '6'))
+        assertNull(aceitarCharDocumento(TipoDocOnibus.Cpf, "123", 'X'))
+        assertEquals("AB1", aceitarCharDocumento(TipoDocOnibus.Passaporte, "AB", '1'))
+        assertNull(aceitarCharDocumento(TipoDocOnibus.Cpf, "12345678901", '2'))
+    }
+
+    @Test
+    fun `busca - remove acentos`() {
+        assertEquals("Sao Paulo", semAcentos("São Paulo"))
+        assertEquals("MANACAPURU", semAcentos("MANACAPURÚ"))
+        assertEquals("Parintins", semAcentos("Parintins"))
     }
 }

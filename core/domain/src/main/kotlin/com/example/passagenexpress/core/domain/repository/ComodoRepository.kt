@@ -22,4 +22,8 @@ data class InicioVenda(
     val trechoId: Long,
     val comodos: List<Comodo>,
     val formasPagamento: List<com.example.passagenexpress.core.domain.model.FormaPagamento>,
+    /** Seguro oferecido nesta perna (null = não oferecer "Incluir seguro"). */
+    val seguro: com.example.passagenexpress.core.domain.model.SeguroOferta? = null,
+    /** Taxa de serviço desta perna (null = não cobra). */
+    val taxaServico: com.example.passagenexpress.core.domain.model.TaxaServico? = null,
 )

@@ -3,6 +3,7 @@ package com.example.passagenexpress.core.data.remote
 import com.example.passagenexpress.core.common.result.AppError
 import com.example.passagenexpress.core.common.result.AppResult
 import com.example.passagenexpress.core.network.envelope.ApiEnvelope
+import com.example.passagenexpress.core.network.safe.mensagemParaCliente
 import com.example.passagenexpress.core.network.safe.safeApiCall
 import kotlinx.coroutines.CancellationException
 
@@ -22,7 +23,7 @@ internal inline fun <R> safeMap(block: () -> R): AppResult<R> = try {
 } catch (e: Throwable) {
     android.util.Log.e("EnvelopeUnwrap", "Falha ao mapear resposta da API para o domínio", e)
     AppResult.Failure(
-        AppError.Unknown(message = "Resposta da API em formato inesperado.", cause = e),
+        AppError.Unknown(message = null, cause = e),
     )
 }
 
@@ -38,8 +39,8 @@ suspend inline fun <T, R> callEnvelope(
         val envelope = result.value
         val payload = envelope.data
         when {
-            !envelope.success -> AppResult.Failure(AppError.Validation(message = envelope.message))
-            payload == null -> AppResult.Failure(AppError.NotFound(message = envelope.message))
+            !envelope.success -> AppResult.Failure(AppError.Validation(message = mensagemParaCliente(envelope.message)))
+            payload == null -> AppResult.Failure(AppError.NotFound(message = mensagemParaCliente(envelope.message)))
             else -> safeMap { transform(payload) }
         }
     }
@@ -66,7 +67,7 @@ suspend inline fun <T, R> callEnvelopeNullable(
     is AppResult.Success -> {
         val envelope = result.value
         if (!envelope.success) {
-            AppResult.Failure(AppError.Validation(message = envelope.message))
+            AppResult.Failure(AppError.Validation(message = mensagemParaCliente(envelope.message)))
         } else {
             safeMap { transform(envelope.data) }
         }

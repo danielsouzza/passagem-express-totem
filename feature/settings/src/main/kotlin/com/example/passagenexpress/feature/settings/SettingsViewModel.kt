@@ -14,9 +14,12 @@ import com.example.passagenexpress.core.domain.usecase.BuscarPortosUseCase
 import com.example.passagenexpress.core.domain.usecase.ListarImpressorasUseCase
 import com.example.passagenexpress.core.domain.usecase.SincronizarTemaUseCase
 import com.example.passagenexpress.core.domain.usecase.TestarImpressaoUseCase
+import com.example.passagenexpress.core.domain.model.MetodoPagamento
 import com.example.passagenexpress.core.domain.model.Modalidade
 import com.example.passagenexpress.core.domain.model.onibus.LocalOnibus
 import com.example.passagenexpress.core.domain.usecase.onibus.BuscarTerminaisUseCase
+import com.example.passagenexpress.core.domain.validation.CodigoOrigem
+import com.example.passagenexpress.core.domain.validation.Subdominio
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -64,6 +67,7 @@ class SettingsViewModel @Inject constructor(
                         currentModalidades = config.modalidades,
                         currentTerminalSlug = config.terminalSlug,
                         currentTerminalNome = config.terminalNome,
+                        currentMetodosPagamento = Modalidade.entries.associateWith { m -> config.metodosPagamento(m) },
                     )
                 }
             }
@@ -154,7 +158,7 @@ class SettingsViewModel @Inject constructor(
             is AppResult.Success ->
                 _uiState.update { it.copy(embarcacoes = EmbarcacoesState.Loaded(result.value)) }
             is AppResult.Failure -> _uiState.update {
-                it.copy(embarcacoes = EmbarcacoesState.Error(result.error.message ?: "Erro desconhecido"))
+                it.copy(embarcacoes = EmbarcacoesState.Error(result.error.message ?: "Falha de comunicação com o servidor. Verifique a conexão, o subdomínio e as credenciais da API (detalhes no logcat)."))
             }
         }
     }
@@ -207,6 +211,40 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    // --- Meios de pagamento ----------------------------------------------
+
+    fun onEditMetodosPagamento() {
+        _uiState.update {
+            it.copy(
+                editing = SettingsField.MetodosPagamento,
+                metodosPagamentoDraft = it.currentMetodosPagamento,
+                keypadField = null,
+                savedNotice = null,
+            )
+        }
+    }
+
+    /** Liga/desliga um meio na modalidade; o último meio ligado não desliga (ver `MetodoPagamento.alternar`). */
+    fun onMetodoPagamentoToggled(modalidade: Modalidade, metodo: MetodoPagamento) {
+        _uiState.update { state ->
+            val atuais = state.metodosPagamentoDraft[modalidade] ?: MetodoPagamento.suportados(modalidade)
+            val novos = MetodoPagamento.alternar(modalidade, atuais, metodo)
+            state.copy(metodosPagamentoDraft = state.metodosPagamentoDraft + (modalidade to novos))
+        }
+    }
+
+    fun onSaveMetodosPagamento() {
+        val state = _uiState.value
+        if (!state.canSaveMetodosPagamento) return
+        viewModelScope.launch {
+            // Grava só as modalidades que o totem vende (as exibidas no editor).
+            totemConfigRepository.setMetodosPagamento(
+                state.metodosPagamentoDraft.filterKeys { it in state.modalidadesPagamento },
+            )
+            _uiState.update { it.copy(editing = null, savedNotice = SettingsField.MetodosPagamento) }
+        }
+    }
+
     // --- Terminal rodoviário ----------------------------------------------
 
     fun onEditTerminal() {
@@ -253,7 +291,7 @@ class SettingsViewModel @Inject constructor(
                 is AppResult.Success ->
                     _uiState.update { it.copy(terminais = SettingsTerminaisState.Loaded(result.value)) }
                 is AppResult.Failure -> _uiState.update {
-                    it.copy(terminais = SettingsTerminaisState.Error(result.error.message ?: "Erro desconhecido"))
+                    it.copy(terminais = SettingsTerminaisState.Error(result.error.message ?: "Falha de comunicação com o servidor. Verifique a conexão, o subdomínio e as credenciais da API (detalhes no logcat)."))
                 }
             }
         }
@@ -357,9 +395,11 @@ class SettingsViewModel @Inject constructor(
         _uiState.update { state ->
             when (state.keypadField) {
                 // Subdomínio é sempre minúsculo e sem espaço (regra de DNS/slug).
-                SettingsKeypadField.Subdomain ->
-                    if (c == ' ') state
-                    else state.copy(subdomainInput = state.subdomainInput + c.lowercaseChar())
+                SettingsKeypadField.Subdomain -> {
+                    val ch = c.lowercaseChar()
+                    if (!Subdominio.aceita(ch)) state
+                    else state.copy(subdomainInput = state.subdomainInput + ch)
+                }
                 SettingsKeypadField.PortoSearch ->
                     state.copy(portoSearchQuery = state.portoSearchQuery + c)
                 SettingsKeypadField.EmbarcacaoSearch ->
@@ -369,12 +409,17 @@ class SettingsViewModel @Inject constructor(
                     state.copy(terminalQuery = state.terminalQuery + c)
                 }
                 // Códigos de origem: sem espaço e sempre maiúsculos (ex.: TOTEM-PORTO-MANAUS-01).
-                SettingsKeypadField.Agente ->
-                    if (c == ' ' || state.agenteInput.length >= MAX_ORIGEM_LENGTH) state
-                    else state.copy(agenteInput = state.agenteInput + c.uppercaseChar())
-                SettingsKeypadField.OrigemQr ->
-                    if (c == ' ' || state.origemQrInput.length >= MAX_ORIGEM_LENGTH) state
-                    else state.copy(origemQrInput = state.origemQrInput + c.uppercaseChar())
+                // Acentos/ç/símbolos do teclado alfa ficam de fora: o valor vai cru no corpo do pedido.
+                SettingsKeypadField.Agente -> {
+                    val ch = c.uppercaseChar()
+                    if (!CodigoOrigem.aceita(ch) || state.agenteInput.length >= CodigoOrigem.MaxLength) state
+                    else state.copy(agenteInput = state.agenteInput + ch)
+                }
+                SettingsKeypadField.OrigemQr -> {
+                    val ch = c.uppercaseChar()
+                    if (!CodigoOrigem.aceita(ch) || state.origemQrInput.length >= CodigoOrigem.MaxLength) state
+                    else state.copy(origemQrInput = state.origemQrInput + ch)
+                }
                 null -> state
             }
         }
@@ -420,7 +465,7 @@ class SettingsViewModel @Inject constructor(
         when (val result = buscarPortos()) {
             is AppResult.Success -> _uiState.update { it.copy(portos = PortosState.Loaded(result.value)) }
             is AppResult.Failure -> _uiState.update {
-                it.copy(portos = PortosState.Error(result.error.message ?: "Erro desconhecido"))
+                it.copy(portos = PortosState.Error(result.error.message ?: "Falha de comunicação com o servidor. Verifique a conexão, o subdomínio e as credenciais da API (detalhes no logcat)."))
             }
         }
     }
@@ -487,11 +532,21 @@ class SettingsViewModel @Inject constructor(
     // --- Salvar (persistência granular) -----------------------------------
 
     fun onSaveSubdomain() {
-        val value = _uiState.value.subdomainInput.trim()
+        val state = _uiState.value
+        if (!state.canSaveSubdomain) return
+        val value = state.subdomainInput.trim()
+        // Trava duplo toque: a sincronização do tema vai à rede.
+        _uiState.update { it.copy(saving = true) }
         viewModelScope.launch {
-            totemConfigRepository.setSubdomain(value)
-            sincronizarTema()
-            _uiState.update { it.copy(editing = null, keypadField = null, savedNotice = SettingsField.Subdomain) }
+            try {
+                if (value != state.currentSubdomain) {
+                    totemConfigRepository.setSubdomain(value)
+                    sincronizarTema()
+                }
+                _uiState.update { it.copy(editing = null, keypadField = null, savedNotice = SettingsField.Subdomain) }
+            } finally {
+                _uiState.update { it.copy(saving = false) }
+            }
         }
     }
 
@@ -506,10 +561,12 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun onSavePrinter() {
-        val printer = _uiState.value.selectedPrinter ?: return
+        // Impressora é opcional: sem nenhuma detectada, ainda dá pra salvar só a largura do papel
+        // (mantém o VID/PID salvo; o UsbTicketPrinter cai na primeira impressora USB classe 7).
+        val printer = _uiState.value.selectedPrinter
         val paperWidth = _uiState.value.selectedPaperWidth
         viewModelScope.launch {
-            totemConfigRepository.setPrinter(printer.vendorId, printer.productId)
+            if (printer != null) totemConfigRepository.setPrinter(printer.vendorId, printer.productId)
             totemConfigRepository.setPrinterPaperWidth(paperWidth)
             _uiState.update { it.copy(editing = null, savedNotice = SettingsField.Printer) }
         }
@@ -526,8 +583,6 @@ class SettingsViewModel @Inject constructor(
     private companion object {
         // Limite defensivo de dígitos do PIN no campo (o PIN real vem de BuildConfig.SETTINGS_PIN).
         const val MAX_PIN_LENGTH = 12
-        // Limite defensivo dos códigos de agente/origem digitados no teclado on-screen.
-        const val MAX_ORIGEM_LENGTH = 64
         const val SEARCH_DEBOUNCE_MS = 400L
     }
 }

@@ -23,14 +23,17 @@ fun paymentRoute(
     decodedTrechoJson: String,
     passageiros: List<PassageiroForm>,
     contato: ContatoForm,
+    pedidoId: Long? = null,
 ): String {
     val trechoSegment = URLEncoder.encode(decodedTrechoJson, StandardCharsets.UTF_8.name())
-    return "payment/$trechoSegment/${buildSaleArg(passageiros, contato)}"
+    return "payment/$trechoSegment/${buildSaleArg(passageiros, contato, pedidoId)}"
 }
 
 fun NavGraphBuilder.paymentScreen(
     onPaid: (PaymentApproved) -> Unit,
     onBack: () -> Unit,
+    onPedidoCriado: (Long) -> Unit = {},
+    onExpiredExit: () -> Unit = onBack,
 ) {
     composable(
         route = PAYMENT_ROUTE,
@@ -39,6 +42,11 @@ fun NavGraphBuilder.paymentScreen(
             navArgument(PaymentViewModel.ARG_SALE) { type = NavType.StringType },
         ),
     ) {
-        PaymentScreen(onPaid = onPaid, onBack = onBack)
+        PaymentScreen(
+            onPaid = onPaid,
+            onBack = onBack,
+            onPedidoCriado = onPedidoCriado,
+            onExpiredExit = onExpiredExit,
+        )
     }
 }

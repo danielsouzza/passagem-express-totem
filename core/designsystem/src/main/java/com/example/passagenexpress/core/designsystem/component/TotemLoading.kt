@@ -1,5 +1,7 @@
 package com.example.passagenexpress.core.designsystem.component
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,8 +11,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.example.passagenexpress.core.designsystem.theme.TotemTheme
 
@@ -19,6 +24,9 @@ fun TotemLoading(
     modifier: Modifier = Modifier,
     label: String? = null,
 ) {
+    // Sem animação própria de propósito: telas trocam de um TotemLoading para outro (ex.: "Emitindo"
+    // → "Imprimindo") em ramos diferentes do `when`, e um fade aqui faria o spinner piscar. Para
+    // suavizar carregando → conteúdo, use TotemStateCrossfade na tela.
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -48,7 +56,18 @@ fun TotemErrorState(
     onAction: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    // Entra com fade curto (sem deslocar o texto).
+    val motion = TotemTheme.motion
+    val reveal = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        reveal.animateTo(1f, tween(motion.durationBase, easing = motion.easeOut))
+    }
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = reveal.value },
+        contentAlignment = Alignment.Center,
+    ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space12),

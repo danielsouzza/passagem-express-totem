@@ -1,11 +1,13 @@
 package com.example.passagenexpress.core.designsystem.component
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,7 +49,7 @@ import com.example.passagenexpress.core.designsystem.theme.TotemTheme
 
 private val KeyHeight: Dp = 72.dp
 // Cantos menos arredondados — visual mais "físico", parece tecla mesmo em vez de pílula.
-private val KeyShape = RoundedCornerShape(6.dp)
+private val KeyShape = RoundedCornerShape(14.dp)
 
 /**
  * Numeric keypad (0–9 + backspace) shaped for totem touch input.
@@ -66,6 +68,10 @@ fun TotemNumericKeypad(
     closeContentDesc: String,
     deleteContentDesc: String,
     modifier: Modifier = Modifier,
+    error: String? = null,
+    showClose: Boolean = true,
+    // Tecla extra no canto inferior esquerdo (ex.: "X" do dígito verificador do RG). Enviada por [onDigit].
+    extraKey: Char? = null,
 ) {
     KeypadFrame(
         label = label,
@@ -74,12 +80,15 @@ fun TotemNumericKeypad(
         onDone = onDone,
         doneLabel = doneLabel,
         closeContentDesc = closeContentDesc,
+        error = error,
+        showClose = showClose,
         modifier = modifier,
     ) {
         NumericGrid(
             onDigit = onDigit,
             onBackspace = onBackspace,
             deleteContentDesc = deleteContentDesc,
+            extraKey = extraKey,
         )
     }
 }
@@ -107,8 +116,21 @@ fun TotemAlphaKeypad(
     spaceContentDesc: String,
     shiftContentDesc: String,
     modifier: Modifier = Modifier,
+    error: String? = null,
+    showClose: Boolean = true,
+    autoCapitalize: Boolean = true,
+    // false quando a tela já tem o próprio campo de texto visível (ex.: busca no filtro): esconde o
+    // cabeçalho do teclado (rótulo + valor + X) pra não aparecer o mesmo texto duas vezes.
+    showHeader: Boolean = true,
+    // false quando o texto digitado já aparece num campo da tela: o cabeçalho fica só com o X.
+    showValue: Boolean = true,
+    // Campo de e-mail: troca a faixa de acentos por números e a linha de ação ganha "@", ".", "_"
+    // e ".com" (sem barra de espaço — e-mail não tem espaço). Também desliga a maiúscula inicial.
+    emailMode: Boolean = false,
 ) {
-    var shift by remember { mutableStateOf(false) }
+    // Igual teclado de celular: abre com a 1ª letra maiúscula (shift de um toque) se o campo está
+    // vazio; depois de digitar uma letra volta pro minúsculo. Reavalia ao trocar de campo (label).
+    var shift by remember(label) { mutableStateOf(autoCapitalize && !emailMode && currentValue.isEmpty()) }
     var symbols by remember { mutableStateOf(false) }
 
     KeypadFrame(
@@ -118,6 +140,10 @@ fun TotemAlphaKeypad(
         onDone = onDone,
         doneLabel = doneLabel,
         closeContentDesc = closeContentDesc,
+        error = error,
+        showClose = showClose,
+        showHeader = showHeader && (showValue || showClose),
+        showValue = showValue,
         // O Concluir vai como tecla própria (à direita da barra de espaço), então a barra
         // full-width do frame é escondida — era ela que os usuários confundiam com o espaço.
         showDoneButton = false,
@@ -144,6 +170,8 @@ fun TotemAlphaKeypad(
                 onShift = { shift = !shift },
                 onBackspace = onBackspace,
                 onToggleSymbols = { symbols = true },
+                emailMode = emailMode,
+                onText = { text -> text.forEach(onChar) },
                 onSpace = { onChar(' ') },
                 onDone = onDone,
                 doneContentDesc = doneLabel,
@@ -164,14 +192,17 @@ private fun KeypadFrame(
     doneLabel: String,
     closeContentDesc: String,
     modifier: Modifier = Modifier,
+    error: String? = null,
+    showClose: Boolean = true,
     showDoneButton: Boolean = true,
+    showHeader: Boolean = true,
+    showValue: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    // Fundo do painel: azul translúcido (mesmo dos chips/pills da marca) — dá contraste pras
-    // teclas brancas sem competir com o conteúdo principal da tela.
+    // Painel branco (some no fundo do modal/tela); o contraste fica nas teclas azul-claro.
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = TotemPalette.AccentTint
+        color = TotemPalette.Paper,
     ) {
         Column(
             modifier = Modifier
@@ -179,12 +210,12 @@ private fun KeypadFrame(
                 .padding(TotemTheme.dimens.space20),
             verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space12),
         ) {
-            Row(
+            if (showHeader) Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                if (showValue) Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelLarge,
@@ -198,13 +229,27 @@ private fun KeypadFrame(
                         )
                         BlinkingCursor()
                     }
+                    // Erro de validação logo abaixo do valor digitado.
+                    if (error != null) {
+                        Text(
+                            text = error,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                            color = TotemPalette.Error,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.weight(1f))
                 }
-                IconButton(onClick = onClose) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = closeContentDesc,
-                        tint = TotemPalette.InkMuted,
-                    )
+                // Dentro de um modal que já tem o próprio X, o do teclado é escondido.
+                if (showClose) {
+                    IconButton(onClick = onClose) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = closeContentDesc,
+                            tint = TotemPalette.InkMuted,
+                        )
+                    }
                 }
             }
             content()
@@ -223,7 +268,8 @@ private fun KeypadFrame(
 @Composable
 private fun BlinkingCursor() {
     val transition = rememberInfiniteTransition(label = "cursor")
-    val alpha by transition.animateFloat(
+    // State lido só no desenho (graphicsLayer): o piscar não recompõe o teclado a cada quadro.
+    val alpha = transition.animateFloat(
         initialValue = 1f,
         targetValue = 0f,
         animationSpec = infiniteRepeatable(
@@ -236,7 +282,7 @@ private fun BlinkingCursor() {
         modifier = Modifier
             .padding(start = 3.dp)
             .size(width = 2.dp, height = 28.dp)
-            .alpha(alpha)
+            .graphicsLayer { this.alpha = alpha.value }
             .background(TotemPalette.Accent, RoundedCornerShape(1.dp)),
     )
 }
@@ -246,6 +292,7 @@ private fun NumericGrid(
     onDigit: (Char) -> Unit,
     onBackspace: () -> Unit,
     deleteContentDesc: String,
+    extraKey: Char? = null,
 ) {
     val rows = listOf(
         listOf('1', '2', '3'),
@@ -259,7 +306,11 @@ private fun NumericGrid(
             }
         }
         KeyRow {
-            Spacer(Modifier.weight(1f))
+            if (extraKey != null) {
+                CharKey(extraKey.toString(), { onDigit(extraKey) }, modifier = Modifier.weight(1f))
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
             CharKey("0", { onDigit('0') }, modifier = Modifier.weight(1f))
             BackspaceKey(onBackspace, deleteContentDesc, modifier = Modifier.weight(1f))
         }
@@ -279,11 +330,14 @@ private fun LetterGrid(
     shiftContentDesc: String,
     spaceContentDesc: String,
     deleteContentDesc: String,
+    emailMode: Boolean = false,
+    onText: (String) -> Unit = {},
 ) {
     val row1 = "qwertyuiop".toList()
     val row2 = "asdfghjklç".toList()
     val row3 = "zxcvbnm".toList()
-    val accents = "áéíóúãõ".toList()
+    // K1: acentos do português (ç já está na 2ª linha). Hífen e apóstrofo ficam ao lado do espaço.
+    val accents = "áàâãéêíóôõú".toList()
 
     fun display(c: Char) = if (shift) c.uppercaseChar() else c
 
@@ -314,24 +368,44 @@ private fun LetterGrid(
                 modifier = Modifier.weight(1.4f),
             )
         }
+        if (emailMode) {
+            // E-mail não leva acento; números são comuns (joao123@...).
+            KeyRow {
+                "1234567890".forEach { c ->
+                    CharKey(c.toString(), { onChar(c) }, modifier = Modifier.weight(1f))
+                }
+            }
+            // Linha de ação do e-mail: ?123 | @ | . | _ | .com | Concluir ✓.
+            KeyRow {
+                UtilityKey(text = "?123", onClick = onToggleSymbols, modifier = Modifier.weight(1.5f))
+                CharKey("@", { onChar('@') }, modifier = Modifier.weight(1.2f))
+                CharKey(".", { onChar('.') }, modifier = Modifier.weight(1.2f))
+                CharKey("_", { onChar('_') }, modifier = Modifier.weight(1.2f))
+                CharKey(".com", { onText(".com") }, modifier = Modifier.weight(2.4f))
+                DoneKey(onClick = onDone, contentDescription = doneContentDesc, modifier = Modifier.weight(1.5f))
+            }
+            return@Column
+        }
         // Faixa de acentos precompostos (adaptação ABNT para o totem).
         KeyRow {
             accents.forEach { c ->
                 CharKey(display(c).toString(), { onChar(c) }, modifier = Modifier.weight(1f))
             }
         }
-        // Linha de ação padrão: ?123 | ESPAÇO (barra larga) | Concluir ✓.
+        // Linha de ação: ?123 | - | ESPAÇO (barra larga) | ' | Concluir ✓.
         KeyRow {
             UtilityKey(
                 text = "?123",
                 onClick = onToggleSymbols,
                 modifier = Modifier.weight(1.5f),
             )
+            CharKey("-", { onChar('-') }, modifier = Modifier.weight(1f))
             SpaceKey(
                 onClick = onSpace,
                 contentDescription = spaceContentDesc,
-                modifier = Modifier.weight(6f),
+                modifier = Modifier.weight(4f),
             )
+            CharKey("'", { onChar('\'') }, modifier = Modifier.weight(1f))
             DoneKey(
                 onClick = onDone,
                 contentDescription = doneContentDesc,
@@ -407,7 +481,7 @@ private fun KeyRow(content: @Composable () -> Unit) {
 private fun KeyButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    baseColor: Color = TotemPalette.Paper,
+    baseColor: Color = Color.Transparent,
     contentColor: Color = TotemPalette.Ink,
     content: @Composable () -> Unit,
 ) {
@@ -417,6 +491,7 @@ private fun KeyButton(
         shape = KeyShape,
         color = baseColor,
         contentColor = contentColor,
+        border = BorderStroke(1.5.dp, TotemPalette.Accent),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
@@ -446,7 +521,7 @@ private fun ShiftKey(
     contentDescription: String,
     modifier: Modifier = Modifier,
 ) {
-    val bg = if (active) TotemPalette.Ink else TotemPalette.Paper
+    val bg = if (active) TotemPalette.Ink else Color.Transparent
     val fg = if (active) TotemPalette.Paper else TotemPalette.Ink
     KeyButton(
         onClick = onClick,

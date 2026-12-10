@@ -1,10 +1,10 @@
 package com.example.passagenexpress.core.data.remote.api
 
-import com.example.passagenexpress.core.data.remote.dto.BilheteMapeadoDto
 import com.example.passagenexpress.core.data.remote.dto.CriarPedidoRequestDto
 import com.example.passagenexpress.core.data.remote.dto.PedidoDto
 import com.example.passagenexpress.core.data.remote.dto.StatusResponseDto
 import com.example.passagenexpress.core.network.envelope.ApiEnvelope
+import kotlinx.serialization.json.JsonElement
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
@@ -21,9 +21,15 @@ interface PedidoApi {
     @GET("api/pedidos/{id}/status")
     suspend fun obterStatus(@Path("id") pedidoId: Long): ApiEnvelope<StatusResponseDto>
 
-    // Retorna o map do bilhete "cru" (sem o envelope {success,data,message}).
+    // Cancela pedido não pago: o backend libera reservas/assentos e a order do Mercado Pago.
+    // Payload ignorado (JsonElement aceita qualquer formato).
+    @POST("api/pedidos/{id}/cancelar")
+    suspend fun cancelarPedido(@Path("id") pedidoId: Long): ApiEnvelope<JsonElement?>
+
+    // Sem envelope {success,data,message}: array `[bilhete, voucher?]` (backend atual) ou o objeto
+    // do bilhete (backend antigo). Lido como JsonElement e normalizado em `parseBilheteMapeado`.
     @GET("api/passagens/{id}/bilhete-mapeado")
     suspend fun obterBilheteMapeado(
         @Path("id") passageiroViagemId: Long,
-    ): BilheteMapeadoDto
+    ): JsonElement
 }

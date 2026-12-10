@@ -24,7 +24,8 @@ fun Trecho.rowKey(): String = "$id-$idViagem"
 sealed interface TripsState {
     data object Loading : TripsState
     data class Loaded(val trechos: List<Trecho>, val proximaViagem: Trecho? = null) : TripsState
-    data class Error(val message: String) : TripsState
+    /** [message] null = sem mensagem de negócio; a tela usa a genérica traduzida. */
+    data class Error(val message: String?) : TripsState
 }
 
 /** Cada filtro tem seu próprio modal. */

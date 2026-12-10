@@ -3,7 +3,10 @@ package com.example.passagenexpress.feature.payment
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.passagenexpress.core.common.coroutine.AppScope
+import com.example.passagenexpress.core.common.result.AppError
 import com.example.passagenexpress.core.common.result.AppResult
+import com.example.passagenexpress.core.common.result.UserMessage
 import com.example.passagenexpress.core.domain.model.ItemPedido
 import com.example.passagenexpress.core.domain.model.NovaPointTapOrder
 import com.example.passagenexpress.core.domain.model.Pedido
@@ -13,30 +16,39 @@ import com.example.passagenexpress.core.domain.model.PointTapStatus
 import com.example.passagenexpress.core.domain.repository.NovoPedido
 import com.example.passagenexpress.core.domain.usecase.CancelarPointTapOrderUseCase
 import com.example.passagenexpress.core.domain.usecase.CriarPedidoUseCase
+import com.example.passagenexpress.core.domain.usecase.PedidosEmAberto
 import com.example.passagenexpress.core.domain.usecase.CriarPointTapOrderUseCase
 import com.example.passagenexpress.core.domain.usecase.GerarPagamentoPixUseCase
 import com.example.passagenexpress.core.domain.usecase.ObterPointTapStatusUseCase
 import com.example.passagenexpress.core.domain.usecase.ObterStatusPedidoUseCase
+import com.example.passagenexpress.core.domain.usecase.ObservarTotemConfigUseCase
+import com.example.passagenexpress.core.domain.usecase.VerificarTerminalPointLivreUseCase
+import com.example.passagenexpress.core.domain.model.MetodoPagamento
+import com.example.passagenexpress.core.domain.model.Modalidade
 import com.example.passagenexpress.core.domain.model.TipoDocumento
 import com.example.passagenexpress.core.domain.model.descontoCobreTipo
+import com.example.passagenexpress.core.domain.validation.Cpf
+import com.example.passagenexpress.core.domain.validation.NomePassageiro
 import com.example.passagenexpress.core.domain.model.precoDoComodo
 import com.example.passagenexpress.feature.passenger.format.DocumentoMask
 import com.example.passagenexpress.feature.passenger.format.PhoneMask
+import com.example.passagenexpress.feature.passenger.navigation.decodeTrechoDaVenda
 import com.example.passagenexpress.feature.payment.navigation.decodeSaleArg
-import com.example.passagenexpress.feature.payment.navigation.decodeTrechoArg
 import com.example.passagenexpress.feature.payment.navigation.toPassageiroDomain
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
+import com.example.passagenexpress.core.domain.model.SeguroOferta
 import kotlin.math.roundToLong
 
 @HiltViewModel
@@ -48,11 +60,14 @@ class PaymentViewModel @Inject constructor(
     private val criarPointTapOrder: CriarPointTapOrderUseCase,
     private val obterPointTapStatus: ObterPointTapStatusUseCase,
     private val cancelarPointTapOrder: CancelarPointTapOrderUseCase,
+    private val observarTotemConfig: ObservarTotemConfigUseCase,
+    private val verificarTerminalPointLivre: VerificarTerminalPointLivreUseCase,
+    private val pedidosEmAberto: PedidosEmAberto,
 ) : ViewModel() {
 
-    private val trecho = decodeTrechoArg(
+    private val trecho = decodeTrechoDaVenda(
         savedStateHandle.get<String>(ARG_TRECHO).orEmpty()
-    ).toDomain()
+    )
 
     private val sale = decodeSaleArg(
         savedStateHandle.get<String>(ARG_SALE).orEmpty()
@@ -67,9 +82,63 @@ class PaymentViewModel @Inject constructor(
     private var pollingJob: Job? = null
     private var cardPollingJob: Job? = null
     private var cardTimerJob: Job? = null
+    /** Envio/cancelamento da cobrança na maquininha em andamento (evita disparo duplo). */
+    private var cardEnvioJob: Job? = null
 
     init {
+        carregarMetodosPagamento()
         startCriarPedido()
+        acompanharPedidoEmAberto()
+    }
+
+    /**
+     * Pedido criado e não pago fica registrado para ser cancelado no backend se o totem voltar ao
+     * início (Cancelar, inatividade, Pix expirado). Pagou → sai do registro.
+     */
+    private fun acompanharPedidoEmAberto() {
+        viewModelScope.launch {
+            uiState.mapNotNull { it.pedido?.id }.distinctUntilChanged().collect { id ->
+                if (_uiState.value.paymentApproved == null) {
+                    pedidosEmAberto.registrar(id, PedidosEmAberto.Modal.Barco)
+                }
+            }
+        }
+        viewModelScope.launch {
+            uiState.mapNotNull { it.paymentApproved }.first()
+            pedidosEmAberto.marcarPago()
+        }
+    }
+
+    /**
+     * Métodos liberados em Configurações para o barco. Com um só, já entra nele (o seletor some
+     * na tela). Falha ao ler a config não trava a venda: mantém o padrão (Pix + cartão).
+     */
+    private fun carregarMetodosPagamento() {
+        viewModelScope.launch {
+            val metodos = runCatching { observarTotemConfig().first().metodosPagamento(Modalidade.Hidroviario) }
+                .getOrDefault(MetodoPagamento.suportados(Modalidade.Hidroviario))
+            val disponiveis = PaymentMethod.entries.filter { it.toMetodo() in metodos }
+                .ifEmpty { PaymentMethod.entries }
+            _uiState.update {
+                it.copy(
+                    metodosDisponiveis = disponiveis,
+                    selectedMethod = if (it.selectedMethod in disponiveis) it.selectedMethod else disponiveis.first(),
+                )
+            }
+        }
+    }
+
+    private fun PaymentMethod.toMetodo(): MetodoPagamento = when (this) {
+        PaymentMethod.Pix -> MetodoPagamento.Pix
+        PaymentMethod.Card -> MetodoPagamento.Cartao
+    }
+
+    /** "Pagar agora" do rodapé: dispara o método escolhido. */
+    fun onPagarAgora() {
+        when (_uiState.value.selectedMethod) {
+            PaymentMethod.Pix -> onGerarPix()
+            PaymentMethod.Card -> onPagarComCartao()
+        }
     }
 
     fun onRetryCreateOrder() {
@@ -80,6 +149,7 @@ class PaymentViewModel @Inject constructor(
 
     fun onSelectMethod(method: PaymentMethod) {
         if (_uiState.value.selectedMethod == method) return
+        if (method !in _uiState.value.metodosDisponiveis) return
         _uiState.update { it.copy(selectedMethod = method) }
     }
 
@@ -90,11 +160,34 @@ class PaymentViewModel @Inject constructor(
     }
 
     fun onOpenContactKeypad() {
-        _uiState.update { it.copy(contactForm = it.contactForm.copy(keypadOpen = true)) }
+        _uiState.update { it.copy(contactForm = it.contactForm.copy(keypadOpen = true, nameKeypadOpen = false)) }
     }
 
     fun onCloseContactKeypad() {
         _uiState.update { it.copy(contactForm = it.contactForm.copy(keypadOpen = false)) }
+    }
+
+    fun onOpenContactNameKeypad() {
+        _uiState.update { it.copy(contactForm = it.contactForm.copy(nameKeypadOpen = true, keypadOpen = false)) }
+    }
+
+    fun onCloseContactNameKeypad() {
+        _uiState.update { it.copy(contactForm = it.contactForm.copy(nameKeypadOpen = false)) }
+    }
+
+    /** Teclado do totem: bloqueia acima do máximo e caracteres que não entram em nome. */
+    fun onContactNameChar(char: Char) {
+        _uiState.update {
+            val atual = it.contactForm.nome
+            if (!NomePassageiro.podeDigitar(atual, char)) return@update it
+            it.copy(contactForm = it.contactForm.copy(nome = atual + char, nomeError = null))
+        }
+    }
+
+    fun onContactNameBackspace() {
+        _uiState.update {
+            it.copy(contactForm = it.contactForm.copy(nome = it.contactForm.nome.dropLast(1), nomeError = null))
+        }
     }
 
     fun onContactKeypadDigit(digit: Char) {
@@ -105,14 +198,16 @@ class PaymentViewModel @Inject constructor(
     fun onContactKeypadBackspace() = applyCpfEdit { current -> current.dropLast(1) }
 
     fun onGerarPix() {
-        val pedidoId = _uiState.value.pedido?.id ?: return
-        val current = _uiState.value.pixStage
+        val state = _uiState.value
+        val pedidoId = state.pedido?.id ?: return
+        val current = state.pixStage
         if (current is PixStage.Generating || current is PixStage.Active) return
-        val form = _uiState.value.contactForm
+        val form = state.contactForm
         val nomeTrim = form.nome.trim()
         val cpfDigits = DocumentoMask.digitsOnly(form.cpfDisplay, TipoDocumento.CPF)
-        val nomeError = if (nomeTrim.split(" ").size < 2) ERROR_NAME_REQUIRED else null
-        val cpfError = if (cpfDigits.length != 11) ERROR_CPF_INVALID else null
+        // Regras únicas do core/domain: nome e sobrenome (só letras, até 60) e CPF com dígitos verificadores.
+        val nomeError = if (!NomePassageiro.valido(nomeTrim)) ERROR_NAME_REQUIRED else null
+        val cpfError = if (!Cpf.valido(cpfDigits)) ERROR_CPF_INVALID else null
         if (nomeError != null || cpfError != null) {
             _uiState.update {
                 it.copy(
@@ -146,29 +241,78 @@ class PaymentViewModel @Inject constructor(
                     startStatusPolling(pedidoId)
                 }
                 is AppResult.Failure -> _uiState.update {
-                    it.copy(pixStage = PixStage.Failed(r.error.message ?: "Erro ao gerar PIX"))
+                    it.copy(pixStage = PixStage.Failed(mensagemFalhaPix(r.error.message)))
                 }
             }
         }
     }
 
-    /** Dispara a criação da intent Point Tap (botão "Pagar com cartão"). */
+    /**
+     * "Pagar agora" no cartão (ou "Tentar novamente" depois de falha/tempo esgotado): abre o modal
+     * de confirmação com o valor. Nada vai para a maquininha antes do cliente confirmar
+     * ([onConfirmarCartao]) — evita cobrança por toque acidental e faz o cliente conferir o valor.
+     */
     fun onPagarComCartao() {
-        val pedido = _uiState.value.pedido ?: return
-        val current = _uiState.value.card.stage
-        if (current is CardStage.Creating || current is CardStage.Waiting ||
-            current is CardStage.Processing || current is CardStage.Success
-        ) return
-        val options = _uiState.value.card.options
+        val state = _uiState.value
+        if (state.pedido == null) return
+        when (state.card.stage) {
+            CardStage.Idle, CardStage.Timeout, CardStage.Canceled, is CardStage.Failed -> Unit
+            else -> return
+        }
+        cardTimerJob?.cancel()
+        _uiState.update {
+            it.copy(card = it.card.copy(stage = CardStage.Idle, orderId = null, confirmOpen = true))
+        }
+    }
+
+    fun onFecharConfirmacaoCartao() {
+        _uiState.update { it.copy(card = it.card.copy(confirmOpen = false)) }
+    }
+
+    /** Cliente confirmou no modal: confere a maquininha e envia a cobrança. */
+    fun onConfirmarCartao() {
+        val card = _uiState.value.card
+        if (!card.confirmOpen || card.stage !is CardStage.Idle) return
+        enviarParaMaquininha()
+    }
+
+    /**
+     * Botão principal das telas de espera do cartão que não são "nova tentativa" comum:
+     * - [CardStage.TerminalBusy]: confere de novo e, livre, já envia (o valor já foi confirmado).
+     * - [CardStage.CancelUnconfirmed]: "Já cancelei na maquininha" — confere; livre, volta ao seletor.
+     * - demais terminais: volta ao modal de confirmação ([onPagarComCartao]).
+     */
+    fun onRetryCard() {
+        when (_uiState.value.card.stage) {
+            CardStage.TerminalBusy -> enviarParaMaquininha()
+            CardStage.CancelUnconfirmed -> conferirCancelamentoNaMaquininha()
+            else -> onPagarComCartao()
+        }
+    }
+
+    private fun enviarParaMaquininha() {
+        val state = _uiState.value
+        val pedido = state.pedido ?: return
+        if (cardEnvioJob?.isActive == true) return
+        val options = state.card.options
         _uiState.update {
             it.copy(
                 card = it.card.copy(
-                    stage = CardStage.Creating,
+                    stage = CardStage.Checking,
+                    confirmOpen = false,
+                    orderId = null,
                     secondsRemaining = CARD_TIMEOUT_SECONDS,
                 ),
             )
         }
-        viewModelScope.launch {
+        cardEnvioJob = viewModelScope.launch {
+            // Cobrança anterior sem cancelamento confirmado ainda na maquininha: não envia outra
+            // (ficaria em fila atrás dela e o cliente poderia pagar a cobrança de outra pessoa).
+            if (!verificarTerminalLivre()) {
+                _uiState.update { it.copy(card = it.card.copy(stage = CardStage.TerminalBusy)) }
+                return@launch
+            }
+            _uiState.update { it.copy(card = it.card.copy(stage = CardStage.Creating)) }
             val input = NovaPointTapOrder(
                 pedidoId = pedido.id,
                 amountCents = (_uiState.value.total * 100).roundToLong(),
@@ -195,13 +339,44 @@ class PaymentViewModel @Inject constructor(
                     // Polling/cancel são chaveados pelo id do pedido (não pelo order_id).
                     startCardPolling(pedido.id)
                 }
-                is AppResult.Failure -> _uiState.update {
-                    it.copy(
-                        card = CardState(
-                            stage = CardStage.Failed(r.error.message ?: "Erro ao iniciar pagamento")
-                        )
-                    )
+                is AppResult.Failure -> {
+                    val erro = r.error
+                    if (erro is AppError.Validation && erro.message?.contains(ORDER_JA_ABERTA, ignoreCase = true) == true) {
+                        // 409 do backend: este pedido já tem order aberta na maquininha (cancelamento
+                        // anterior não confirmado). Registra a pendência e orienta cancelar no terminal.
+                        cancelarPointTapOrder(pedido.id)
+                        _uiState.update { it.copy(card = it.card.copy(stage = CardStage.TerminalBusy)) }
+                    } else {
+                        _uiState.update {
+                            it.copy(card = it.card.copy(stage = CardStage.Failed(mensagemFalhaCriacaoCartao(erro))))
+                        }
+                    }
                 }
+            }
+        }
+    }
+
+    /** Verificação do terminal tolerante a erro inesperado: na dúvida, trata como ocupado. */
+    private suspend fun verificarTerminalLivre(): Boolean =
+        runCatching { verificarTerminalPointLivre() }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .getOrDefault(false)
+
+    private fun conferirCancelamentoNaMaquininha() {
+        if (cardEnvioJob?.isActive == true) return
+        cardEnvioJob = viewModelScope.launch {
+            _uiState.update { it.copy(card = it.card.copy(stage = CardStage.Canceling)) }
+            val livre = verificarTerminalLivre()
+            if (_uiState.value.paymentApproved != null) return@launch
+            if (livre) cardPollingJob?.cancel()
+            _uiState.update {
+                it.copy(
+                    card = if (livre) {
+                        CardState(options = it.card.options)
+                    } else {
+                        it.card.copy(stage = CardStage.CancelUnconfirmed)
+                    },
+                )
             }
         }
     }
@@ -226,25 +401,20 @@ class PaymentViewModel @Inject constructor(
     }
 
     /**
-     * Reset do estado do cartão pro Idle (volta pro seletor). Usado pelo botão
-     * "Voltar" nos terminais retryable — nesses casos o intent já foi resolvido
-     * pelo backend (Canceled/Error/Timeout), então não precisamos disparar DELETE.
-     */
-    fun onRetryCartao() {
-        cardPollingJob?.cancel()
-        cardTimerJob?.cancel()
-        _uiState.update { it.copy(card = CardState()) }
-    }
-
-    /**
-     * Cancela qualquer fluxo (PIX ou cartão) em andamento e volta pra tela do seletor.
-     * No cartão: captura o `orderId` ANTES de resetar e dispara o POST /cancel no backend
-     * fire-and-forget — caso contrário a maquininha fica com a order OPEN pendurada e
-     * a próxima criação retorna 409 ("queued order for the device").
+     * Cancela o fluxo (Pix ou cartão) e volta para o seletor.
+     *
+     * Pix: a cobrança continua pagável no banco até expirar, então faz uma última consulta — se o
+     * cliente pagou antes de cancelar, segue para a impressão em vez de perder o bilhete.
+     *
+     * Cartão com order aberta: cancela no backend **esperando o resultado** e consulta o status no
+     * fim (o cliente pode ter pago na maquininha enquanto cancelava). Sem confirmação do
+     * cancelamento, mostra a instrução para cancelar na própria maquininha.
      */
     fun onCancelarPagamento() {
+        if (_uiState.value.paymentApproved != null) return
         when (_uiState.value.selectedMethod) {
             PaymentMethod.Pix -> {
+                val pixAtivo = _uiState.value.pixStage is PixStage.Active
                 timerJob?.cancel()
                 pollingJob?.cancel()
                 _uiState.update {
@@ -254,16 +424,85 @@ class PaymentViewModel @Inject constructor(
                         secondsRemaining = 0,
                     )
                 }
+                val pedidoId = _uiState.value.pedido?.id
+                if (pixAtivo && pedidoId != null) conferirPixAposCancelar(pedidoId)
             }
             PaymentMethod.Card -> {
-                // Só cancela se já houve order criada (orderId != null); a chamada usa o id do pedido.
-                val hadOrder = _uiState.value.card.orderId != null
+                val card = _uiState.value.card
                 val pedidoId = _uiState.value.pedido?.id
-                cardPollingJob?.cancel()
-                cardTimerJob?.cancel()
-                _uiState.update { it.copy(card = CardState()) }
-                if (hadOrder && pedidoId != null) fireAndForgetCancel(pedidoId)
+                val orderAberta = card.orderId != null &&
+                    (card.stage is CardStage.Waiting || card.stage is CardStage.Processing)
+                if (orderAberta && pedidoId != null) {
+                    cancelarCobrancaCartao(pedidoId, motivoTimeout = false)
+                } else if (card.stage !is CardStage.Canceling && card.stage !is CardStage.Checking &&
+                    card.stage !is CardStage.Creating
+                ) {
+                    // Cancelamento não confirmado: segue observando o status mesmo voltando ao
+                    // seletor — se o cliente pagar na maquininha, ainda sai o bilhete.
+                    if (card.stage !is CardStage.CancelUnconfirmed) cardPollingJob?.cancel()
+                    cardTimerJob?.cancel()
+                    _uiState.update { it.copy(card = CardState(options = it.card.options)) }
+                }
             }
+        }
+    }
+
+    private fun conferirPixAposCancelar(pedidoId: Long) {
+        viewModelScope.launch {
+            val r = obterStatusPedido(pedidoId)
+            if (r is AppResult.Success && r.value == PedidoStatus.Pago) {
+                _uiState.update {
+                    it.copy(
+                        selectedMethod = PaymentMethod.Pix,
+                        pixStage = PixStage.Active,
+                        paymentStatus = PaymentStatus.Approved,
+                        paymentApproved = PaymentApproved(pedidoId),
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Cancela a cobrança do cartão (cliente cancelou ou tempo esgotou). Para o polling e o timer,
+     * espera o backend e faz uma última consulta de status:
+     * - pago → aprovado (o cliente pagou no último instante; não pode ficar sem bilhete);
+     * - cancelamento confirmado → seletor (cancelou) ou tela de tempo esgotado;
+     * - não confirmado → [CardStage.CancelUnconfirmed] (cancelar na maquininha) e segue
+     *   consultando o status até ser pago ou o cliente confirmar que cancelou.
+     */
+    private fun cancelarCobrancaCartao(pedidoId: Long, motivoTimeout: Boolean) {
+        cardPollingJob?.cancel()
+        cardTimerJob?.cancel()
+        cardEnvioJob?.cancel()
+        _uiState.update { it.copy(card = it.card.copy(stage = CardStage.Canceling)) }
+        cardEnvioJob = viewModelScope.launch {
+            val liberou = cancelarPointTapOrder(pedidoId)
+            val status = obterPointTapStatus(pedidoId)
+            if (status is AppResult.Success && status.value.status == PointTapStatus.Paid) {
+                marcarCartaoPago(pedidoId)
+                return@launch
+            }
+            when {
+                !liberou -> {
+                    _uiState.update { it.copy(card = it.card.copy(stage = CardStage.CancelUnconfirmed)) }
+                    startCardPolling(pedidoId, observandoCancelamento = true)
+                }
+                motivoTimeout -> _uiState.update { it.copy(card = it.card.copy(stage = CardStage.Timeout)) }
+                else -> _uiState.update { it.copy(card = CardState(options = it.card.options)) }
+            }
+        }
+    }
+
+    private fun marcarCartaoPago(pedidoId: Long) {
+        cardTimerJob?.cancel()
+        _uiState.update {
+            it.copy(
+                selectedMethod = PaymentMethod.Card,
+                card = it.card.copy(stage = CardStage.Success, confirmOpen = false),
+                paymentStatus = PaymentStatus.Approved,
+                paymentApproved = PaymentApproved(pedidoId),
+            )
         }
     }
 
@@ -273,14 +512,19 @@ class PaymentViewModel @Inject constructor(
         pollingJob?.cancel()
         cardPollingJob?.cancel()
         cardTimerJob?.cancel()
-        // Se o usuário saiu da tela com order ainda aberta, cancela do lado MP via backend.
+        // Saiu da tela com cobrança aberta na maquininha (ex.: navegação): cancela no backend.
+        // `viewModelScope` já está cancelado aqui — um launch nele nem começaria —, então usa o
+        // escopo do processo. Sem confirmação, o pedido fica em `PointTapPendencias` e a próxima
+        // cobrança só sai depois de liberar.
         val card = _uiState.value.card
         val stillOpen = card.stage is CardStage.Waiting ||
             card.stage is CardStage.Processing ||
-            card.stage is CardStage.Creating
-        // Só cancela se a order já foi criada (orderId != null); cancela pelo id do pedido.
-        if (stillOpen && card.orderId != null) {
-            _uiState.value.pedido?.id?.let { fireAndForgetCancel(it) }
+            card.stage is CardStage.Creating ||
+            card.stage is CardStage.Canceling ||
+            card.stage is CardStage.CancelUnconfirmed
+        val pedidoId = _uiState.value.pedido?.id
+        if (stillOpen && pedidoId != null && _uiState.value.paymentApproved == null) {
+            AppScope.launch { cancelarPointTapOrder(pedidoId) }
         }
     }
 
@@ -288,15 +532,28 @@ class PaymentViewModel @Inject constructor(
         viewModelScope.launch {
             val novo = buildNovoPedido()
             when (val r = criarPedido(novo)) {
-                is AppResult.Success -> _uiState.update {
-                    it.copy(pedido = r.value, orderStage = OrderStage.Ready)
-                }
+                is AppResult.Success -> _uiState.update { it.comPedido(r.value) }
                 is AppResult.Failure -> _uiState.update {
-                    it.copy(orderStage = OrderStage.Failed(r.error.message ?: "Erro ao criar pedido"))
+                    it.copy(orderStage = OrderStage.Failed(r.error.message ?: "Não foi possível criar o pedido. Tente novamente."))
                 }
             }
         }
     }
+
+    /**
+     * Pedido criado: o total exibido e cobrado (Pix e cartão) passa a ser o `total` do backend,
+     * que já inclui seguro e taxa de serviço — não a soma local. Total zerado/ausente (backend
+     * antigo) mantém a soma local como fallback.
+     */
+    private fun PaymentUiState.comPedido(pedido: Pedido): PaymentUiState =
+        copy(
+            pedido = pedido,
+            orderStage = OrderStage.Ready,
+            valorSeguro = pedido.valorSeguro,
+            valorTaxaServico = pedido.valorTaxaServico,
+            total = pedido.total.takeIf { it > 0.0 }
+                ?: (totalPassagens + totalTaxas + pedido.valorSeguro + pedido.valorTaxaServico),
+        )
 
     private fun startTimer() {
         timerJob?.cancel()
@@ -313,6 +570,8 @@ class PaymentViewModel @Inject constructor(
             ) {
                 pollingJob?.cancel()
                 _uiState.update { it.copy(pixStage = PixStage.Expired, pix = null) }
+                // Última consulta: pagamento feito nos segundos finais não pode ficar sem bilhete.
+                _uiState.value.pedido?.id?.let(::conferirPixAposCancelar)
             }
         }
     }
@@ -345,8 +604,11 @@ class PaymentViewModel @Inject constructor(
      * Polling do status Point Tap: a cada 3s; tolera até 3 falhas de rede consecutivas
      * antes de desistir; encerra ao atingir um status terminal ou ao ser cancelado pelo
      * timeout job.
+     *
+     * [observandoCancelamento]: depois de um cancelamento não confirmado, só acompanha se a
+     * cobrança foi paga (não troca o estágio da tela nem desiste por falha de rede).
      */
-    private fun startCardPolling(pedidoId: Long) {
+    private fun startCardPolling(pedidoId: Long, observandoCancelamento: Boolean = false) {
         cardPollingJob?.cancel()
         cardPollingJob = viewModelScope.launch {
             var consecutiveFailures = 0
@@ -356,6 +618,23 @@ class PaymentViewModel @Inject constructor(
                     is AppResult.Success -> {
                         consecutiveFailures = 0
                         val result = r.value
+                        if (observandoCancelamento) {
+                            when (result.status) {
+                                PointTapStatus.Paid -> {
+                                    marcarCartaoPago(pedidoId)
+                                    return@launch
+                                }
+                                PointTapStatus.Denied -> {
+                                    // Recusado no terminal = a cobrança saiu da maquininha.
+                                    if (_uiState.value.card.stage is CardStage.CancelUnconfirmed) {
+                                        conferirCancelamentoNaMaquininha()
+                                    }
+                                    return@launch
+                                }
+                                PointTapStatus.Pending -> Unit
+                            }
+                            continue
+                        }
                         val stage = mapCardStage(result.status)
                         _uiState.update {
                             it.copy(
@@ -369,33 +648,18 @@ class PaymentViewModel @Inject constructor(
                         }
                         if (result.status.isTerminal) {
                             cardTimerJob?.cancel()
-                            if (result.status == PointTapStatus.Paid) {
-                                val pedidoId = _uiState.value.pedido?.id
-                                if (pedidoId != null) {
-                                    _uiState.update {
-                                        it.copy(
-                                            paymentStatus = PaymentStatus.Approved,
-                                            paymentApproved = PaymentApproved(pedidoId),
-                                        )
-                                    }
-                                }
-                            }
+                            if (result.status == PointTapStatus.Paid) marcarCartaoPago(pedidoId)
                             return@launch
                         }
                     }
                     is AppResult.Failure -> {
+                        if (observandoCancelamento) continue
                         consecutiveFailures += 1
                         if (consecutiveFailures >= CARD_POLLING_MAX_FAILURES) {
-                            cardTimerJob?.cancel()
-                            _uiState.update {
-                                it.copy(
-                                    card = it.card.copy(
-                                        stage = CardStage.Failed(
-                                            r.error.message ?: "Falha de rede no pagamento"
-                                        ),
-                                    ),
-                                )
-                            }
+                            // Sem saber o status, trata como abandono: cancela e mostra a
+                            // instrução da maquininha se não confirmar (nunca "falhou" seco
+                            // com a cobrança possivelmente aberta no terminal).
+                            cancelarCobrancaCartao(pedidoId, motivoTimeout = true)
                             return@launch
                         }
                     }
@@ -405,37 +669,26 @@ class PaymentViewModel @Inject constructor(
     }
 
     /**
-     * Tick por segundo no countdown do cartão; ao chegar a zero, cancela o polling,
-     * marca Timeout e dispara o POST /cancel no backend pra liberar a maquininha.
+     * Tick por segundo no countdown do cartão; ao chegar a zero, cancela a cobrança na maquininha
+     * (esperando a resposta) — ver [cancelarCobrancaCartao].
      */
     private fun startCardTimer() {
         cardTimerJob?.cancel()
         cardTimerJob = viewModelScope.launch {
             while (_uiState.value.card.secondsRemaining > 0 &&
-                _uiState.value.card.stage.let { it !is CardStage.Success } &&
-                _uiState.value.card.stage.let { it !is CardStage.Canceled } &&
-                _uiState.value.card.stage.let { it !is CardStage.Failed }
+                _uiState.value.card.stage.let { it is CardStage.Waiting || it is CardStage.Processing }
             ) {
                 delay(1_000)
                 _uiState.update {
                     it.copy(card = it.card.copy(secondsRemaining = it.card.secondsRemaining - 1))
                 }
             }
-            if (_uiState.value.card.secondsRemaining == 0 &&
-                _uiState.value.card.stage.let { it !is CardStage.Success }
+            val stage = _uiState.value.card.stage
+            if (_uiState.value.card.secondsRemaining <= 0 &&
+                (stage is CardStage.Waiting || stage is CardStage.Processing)
             ) {
-                cardPollingJob?.cancel()
-                val pedidoId = _uiState.value.pedido?.id
-                _uiState.update { it.copy(card = it.card.copy(stage = CardStage.Timeout)) }
-                if (pedidoId != null) fireAndForgetCancel(pedidoId)
-            }
-        }
-    }
-
-    private fun fireAndForgetCancel(pedidoId: Long) {
-        viewModelScope.launch {
-            withContext(NonCancellable) {
-                cancelarPointTapOrder(pedidoId)
+                val pedidoId = _uiState.value.pedido?.id ?: return@launch
+                cancelarCobrancaCartao(pedidoId, motivoTimeout = true)
             }
         }
     }
@@ -519,9 +772,11 @@ class PaymentViewModel @Inject constructor(
                 comodoRelacionado = if (isPivo) null else p.comodo.id,
                 comodosFilhos = if (isPivo) p.comodo.quantidade.coerceAtLeast(1) else 1,
                 qtdComodosFilhos = if (isPivo) (ocupantesPorComodo[p.comodo.id] ?: 1) else 1,
+                seguro = p.seguro && SeguroOferta.itemPodeContratar(p.comodo.tipoComodidadeId),
             )
         }
         return NovoPedido(
+            pedidoId = sale.pedidoId,
             trechoId = trecho.id,
             viagemId = trecho.idViagem,
             dataHora = trecho.dataEmbarque.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")),
@@ -544,6 +799,34 @@ class PaymentViewModel @Inject constructor(
         PointTapStatus.Denied -> CardStage.Failed(CARD_PAYMENT_DENIED)
     }
 
+    /**
+     * Mensagem de falha do cartão para a UI (FEAT 04): recusa → texto de "pagamento recusado";
+     * sem mensagem (técnica/rede, já filtrada no safeApiCall) → genérica; regra de negócio do
+     * backend (ex.: "Pedido já foi pago.") passa como veio.
+     */
+    private fun mensagemFalhaCartao(mensagem: String?): String = when {
+        mensagem.isNullOrBlank() -> CARD_ERROR_GENERIC
+        UserMessage.ehRecusaDePagamento(mensagem) -> CARD_PAYMENT_DENIED
+        else -> mensagem
+    }
+
+    /**
+     * Falha ao criar a cobrança: 5xx/rede (o backend devolve 502 quando o MP recusa, por exemplo
+     * `already_queued_order_for_terminal` — outra cobrança na fila da maquininha) vira a orientação
+     * de conferir a maquininha; regra de negócio (4xx) segue [mensagemFalhaCartao].
+     */
+    private fun mensagemFalhaCriacaoCartao(erro: AppError): String = when (erro) {
+        is AppError.Server, is AppError.Network, is AppError.Timeout, is AppError.Unknown -> CARD_TERMINAL_UNAVAILABLE
+        else -> mensagemFalhaCartao(erro.message)
+    }
+
+    /** Idem [mensagemFalhaCartao] para o Pix. */
+    private fun mensagemFalhaPix(mensagem: String?): String = when {
+        mensagem.isNullOrBlank() -> "Não foi possível gerar o PIX. Tente novamente."
+        UserMessage.ehRecusaDePagamento(mensagem) -> "Pagamento recusado. Tente novamente ou use outra forma de pagamento."
+        else -> mensagem
+    }
+
     companion object {
         const val ARG_TRECHO = "trechoJson"
         const val ARG_SALE = "saleJson"
@@ -557,11 +840,24 @@ class PaymentViewModel @Inject constructor(
         /** Marker para a tela trocar pela string `payment_card_denied` (pagamento recusado). */
         const val CARD_PAYMENT_DENIED = "card_payment_denied"
 
-        private const val PIX_TIMEOUT_SECONDS = 30 * 60
+        /** Marker para a tela trocar pela string `payment_card_terminal_unavailable`. */
+        const val CARD_TERMINAL_UNAVAILABLE = "card_terminal_unavailable"
+
+        /** Trecho da mensagem do 409 do backend quando o pedido já tem order aberta na maquininha. */
+        private const val ORDER_JA_ABERTA = "já aberta"
+
+        // G2: 10 min de QR (era 30). Cliente que desiste não prende o totem.
+        private const val PIX_TIMEOUT_SECONDS = 10 * 60
         private const val POLLING_INTERVAL_MS = 10_000L
 
         private const val CARD_POLLING_INTERVAL_MS = 3_000L
-        private const val CARD_TIMEOUT_SECONDS = 120
+        /**
+         * O backend cria a order Point com `expiration_time = PT60S`: depois disso o MP expira a
+         * cobrança e ela some da maquininha. Esperar 120 s deixava o cliente olhando "aguardando"
+         * para uma cobrança que já não existia. 75 s = expiração + margem de criação/polling.
+         * Se o backend mudar a expiração, ajustar aqui.
+         */
+        const val CARD_TIMEOUT_SECONDS = 75
         private const val CARD_POLLING_MAX_FAILURES = 3
         const val MAX_INSTALLMENTS = 12
     }

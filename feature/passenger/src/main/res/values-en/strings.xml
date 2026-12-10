@@ -49,7 +49,7 @@
     <string name="passenger_lookup_loading">Looking up passenger…</string>
     <string name="passenger_lookup_found">Details loaded from CPF</string>
     <string name="passenger_doc_modal_title">Enter your document</string>
-    <string name="passenger_doc_modal_subtitle">We\'ll fetch your details automatically.</string>
+    <string name="passenger_doc_modal_subtitle">If you are already registered, we will look up your name.</string>
     <string name="passenger_doc_searching">Fetching your details…</string>
     <string name="passenger_modal_step_name">What\'s your name?</string>
     <string name="passenger_modal_step_phone">What\'s your mobile number?</string>
@@ -60,7 +60,7 @@
     <string name="passenger_error_doc_invalid">Invalid document</string>
     <string name="passenger_error_name_required">Enter the name</string>
     <string name="passenger_error_phone_required">Enter the mobile number</string>
-    <string name="passenger_error_phone_invalid">Invalid mobile number</string>
+    <string name="passenger_error_phone_invalid">Invalid phone. Check the area code and number</string>
     <string name="passenger_error_birthdate_required">Enter the date of birth</string>
     <string name="passenger_error_birthdate_invalid">Invalid date</string>
     <string name="passenger_error_generic">Failed to save details</string>
@@ -71,4 +71,27 @@
     <string name="passenger_keypad_space">Space</string>
     <string name="passenger_keypad_shift">Shift</string>
     <string name="passenger_total_label">Total</string>
+    <string name="passenger_error_name_invalid">Enter first and last name, letters only</string>
+    <string name="passenger_error_name_too_long">The name can have at most %1$d characters</string>
+    <string name="passenger_insurance_title">Add travel insurance</string>
+    <string name="passenger_insurance_subtitle">Travel worry-free?</string>
+    <string name="passenger_insurance_checkbox">Yes, add insurance</string>
+    <string name="passenger_insurance_yes_include">Yes, add %1$s</string>
+    <string name="passenger_insurance_no_thanks">No, thanks</string>
+    <string name="passenger_insurance_details">More details</string>
+    <string name="passenger_insurance_details_close">Close</string>
+    <string name="passenger_insurance_fixed">+ %1$s</string>
+    <string name="passenger_insurance_question">Would you like to add travel insurance?</string>
+    <string name="passenger_insurance_add">Add insurance</string>
+    <string name="passenger_insurance_decline">Continue without insurance</string>
+    <string name="passenger_insurance_all_passengers">Insurance total</string>
+    <string name="passenger_insurance_benefit_1">Personal accident coverage during the trip</string>
+    <string name="passenger_insurance_benefit_2">Simple to add, together with your ticket</string>
+    <string name="passenger_insurance_benefit_3">Covers eligible passengers in this purchase</string>
+    <string name="passenger_lookup_confirm_title">Is this you?</string>
+    <string name="passenger_lookup_confirm_message">We found a record for this document. If it is you, we will fill in your details.</string>
+    <string name="passenger_lookup_confirm_documento">Document:</string>
+    <string name="passenger_lookup_confirm_telefone">Phone:</string>
+    <string name="passenger_lookup_confirm_yes">Yes, it is me</string>
+    <string name="passenger_lookup_confirm_no">Not me</string>
 </resources>

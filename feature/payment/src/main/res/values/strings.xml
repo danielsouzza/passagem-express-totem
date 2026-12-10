@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="payment_title">Pagamento</string>
-    <string name="payment_subtitle_route">%1$s → %2$s</string>
     <string name="payment_back">Voltar</string>
     <string name="payment_creating_order">Criando pedido…</string>
-    <string name="payment_summary_title">Resumo da viagem</string>
+    <string name="payment_summary_title">Resumo da compra</string>
     <string name="payment_summary_date">Data</string>
     <string name="payment_summary_time">Horário</string>
     <string name="payment_summary_route">Trecho</string>
@@ -38,15 +37,15 @@
     <string name="payment_pix_qr_title">Aponte a câmera do banco</string>
     <string name="payment_status_waiting">Aguardando pagamento…</string>
     <string name="payment_status_paid">Compra aprovada!</string>
-    <string name="payment_status_expired">Tempo esgotado. Gere um novo PIX.</string>
+    <string name="payment_status_expired">O tempo acabou. Nenhum valor foi cobrado.</string>
     <string name="payment_timer_label">Expira em %1$s</string>
     <string name="payment_error_create_order">Falha ao criar o pedido</string>
     <string name="payment_error_pix">Falha ao gerar o PIX</string>
     <string name="payment_retry">Tentar novamente</string>
     <string name="payment_pay_again">Gerar novo PIX</string>
     <string name="payment_card_pay">Pagar com cartão</string>
-    <string name="payment_card_terminal_warning_title">Confira a maquininha antes de pagar</string>
-    <string name="payment_card_terminal_warning">Se houver uma cobrança pendente na tela do terminal, cancele-a no próprio terminal antes de continuar.</string>
+    <string name="payment_card_terminal_warning_title">Confira o valor na maquininha</string>
+    <string name="payment_card_terminal_warning">A cobrança vai aparecer na maquininha ao lado. Só pague se o valor for o mesmo desta tela. Se aparecer outro valor, não pague: cancele na maquininha.</string>
     <string name="payment_card_creating">Enviando cobrança para a maquininha…</string>
     <string name="payment_card_waiting_title">Pague na maquininha ao lado</string>
     <string name="payment_card_waiting_hint">Insira, aproxime ou passe seu cartão</string>
@@ -78,4 +77,34 @@
     <string name="payment_waiting_auto_return">Voltando em %1$ds…</string>
     <string name="payment_waiting_buy_another">Comprar passagem</string>
     <string name="payment_waiting_await_ticket">Aguarde a impressão do seu bilhete…</string>
+    <string name="payment_summary_insurance">Seguro viagem</string>
+    <string name="payment_summary_service_fee">Taxa de serviço</string>
+    <string name="payment_pay_now">Pagar agora</string>
+    <string name="payment_summary_departure">Saída %1$s</string>
+    <string name="payment_summary_arrival">Chegada %1$s</string>
+    <string name="payment_summary_total_hint">(taxas inclusas)</string>
+    <plurals name="payment_summary_tickets">
+        <item quantity="one">%1$d passagem</item>
+        <item quantity="other">%1$d passagens</item>
+    </plurals>
+    <string name="payment_keypad_space">Espaço</string>
+    <string name="payment_keypad_shift">Maiúsculas</string>
+    <string name="payment_cancel_confirm_title">Cancelar o pagamento?</string>
+    <string name="payment_cancel_confirm_message">Se você já pagou, aguarde a confirmação nesta tela.</string>
+    <string name="payment_cancel_confirm_keep">Continuar aguardando</string>
+    <string name="payment_card_confirm_title">Pagar na maquininha</string>
+    <string name="payment_card_confirm_message">Vamos enviar a cobrança para a maquininha ao lado do totem. Ela vai aparecer na tela da maquininha.</string>
+    <string name="payment_card_confirm_warning">Confira: a maquininha deve mostrar este mesmo valor. Se mostrar outro valor, não pague.</string>
+    <string name="payment_card_confirm_send">Enviar para a maquininha</string>
+    <string name="payment_card_confirm_back">Voltar</string>
+    <string name="payment_waiting_card_check_amount">A maquininha deve mostrar</string>
+    <string name="payment_card_checking_terminal">Verificando a maquininha…</string>
+    <string name="payment_card_canceling">Cancelando a cobrança na maquininha…</string>
+    <string name="payment_card_terminal_busy_title">A maquininha está com outra cobrança</string>
+    <string name="payment_card_terminal_busy_message">Não pague o que aparece na maquininha agora. Cancele a cobrança na própria maquininha (toque em Cancelar ou no X) ou aguarde 1 minuto e toque em Tentar de novo.</string>
+    <string name="payment_card_terminal_busy_retry">Tentar de novo</string>
+    <string name="payment_card_cancel_on_terminal_title">Cancele na maquininha</string>
+    <string name="payment_card_cancel_on_terminal_message">A cobrança ainda pode estar na tela da maquininha. Cancele na própria maquininha: toque em Cancelar ou no X. Se você já pagou, aguarde: o bilhete sai nesta tela.</string>
+    <string name="payment_card_cancel_on_terminal_done">Já cancelei na maquininha</string>
+    <string name="payment_card_terminal_unavailable">Não conseguimos enviar a cobrança para a maquininha. Confira se ela está ligada e sem outra cobrança na tela e tente de novo.</string>
 </resources>

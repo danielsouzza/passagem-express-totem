@@ -36,7 +36,8 @@ sealed interface RoomContentState {
         val tipos: List<TipoComodoBucket>,
     ) : RoomContentState
 
-    data class Error(val message: String) : RoomContentState
+    /** [message] null = erro técnico/rede (já filtrado); a tela mostra o texto genérico. */
+    data class Error(val message: String?) : RoomContentState
 }
 
 data class TipoComodoBucket(

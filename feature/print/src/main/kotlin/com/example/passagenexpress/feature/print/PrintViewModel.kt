@@ -9,6 +9,7 @@ import com.example.passagenexpress.core.domain.model.PassagemPedido
 import com.example.passagenexpress.core.domain.usecase.ImprimirBilheteUseCase
 import com.example.passagenexpress.core.domain.usecase.ObterBilheteMapeadoUseCase
 import com.example.passagenexpress.core.domain.usecase.ObterPassagensDoPedidoUseCase
+import com.example.passagenexpress.core.domain.usecase.VerificarImpressoraUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +29,7 @@ class PrintViewModel @Inject constructor(
     private val obterPassagensDoPedido: ObterPassagensDoPedidoUseCase,
     private val obterBilheteMapeado: ObterBilheteMapeadoUseCase,
     private val imprimirBilhete: ImprimirBilheteUseCase,
+    private val verificarImpressora: VerificarImpressoraUseCase,
 ) : ViewModel() {
 
     private val pedidoId: Long = savedStateHandle.get<Long>(ARG_PEDIDO_ID) ?: 0L
@@ -62,6 +64,10 @@ class PrintViewModel @Inject constructor(
                             current = 0,
                             total = 0,
                         )
+                    } else if (!verificarImpressora()) {
+                        // Sem impressora: não tenta imprimir — o bilhete já foi enviado ao telefone.
+                        Log.w(TAG, "Sem impressora conectada (pedido=$pedidoId): impressão não realizada")
+                        _uiState.value = PrintUiState.SemImpressora
                     } else {
                         printFrom(0)
                     }

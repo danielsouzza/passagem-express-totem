@@ -94,6 +94,7 @@ private fun CityContent(
 
     TotemScreenScaffold(
         step = 1,
+        icon = Icons.Filled.LocationOn,
         showCancel = false,
         title = stringRes(R.string.city_destino_title),
         subtitle = subtitle,

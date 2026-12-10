@@ -6,11 +6,17 @@ import com.example.passagenexpress.core.domain.model.BilheteEmbarque
 import com.example.passagenexpress.core.domain.model.BilheteEmpresa
 import com.example.passagenexpress.core.domain.model.BilheteMapeado
 import com.example.passagenexpress.core.domain.model.BilheteTrecho
+import com.example.passagenexpress.core.domain.model.BilheteLinhaValor
 import com.example.passagenexpress.core.domain.model.BilheteValores
 import com.example.passagenexpress.core.domain.model.BilheteViagem
+import com.example.passagenexpress.core.domain.model.BilheteVoucher
+import com.example.passagenexpress.core.network.json.NetworkJson
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.text.DecimalFormat
@@ -18,7 +24,7 @@ import java.text.DecimalFormatSymbols
 import java.util.Locale
 
 /**
- * Resposta de `GET passagens/{id}/bilhete-mapeado`. Os textos já vêm formatados pelo
+ * Item "bilhete" da resposta de `GET passagens/{id}/bilhete-mapeado` (ver [parseBilheteMapeado]). Os textos já vêm formatados pelo
  * backend. `formasPagamento` é um map `{ "Pix": 121 }` — mas, pelo quirk do backend
  * (map vazio vira `[]`), é tipado como [JsonElement] e normalizado em [toDomain].
  */
@@ -32,7 +38,8 @@ data class BilheteMapeadoDto(
     val viagem: BilheteViagemDto? = null,
     val embarque: BilheteEmbarqueDto? = null,
     val comodo: String? = null,
-    val valores: BilheteValoresDto? = null,
+    /** Objeto ordenado `chave → valor formatado` (linhas dinâmicas + totais); ver [toBilheteValores]. */
+    val valores: JsonElement? = null,
     val formasPagamento: JsonElement? = null,
     val troco: String? = null,
     val passageiros: List<String> = emptyList(),
@@ -42,6 +49,22 @@ data class BilheteMapeadoDto(
     val tributos: String? = null,
     val observacoes: List<String> = emptyList(),
     val pdf417: String? = null,
+    val homologacao: String? = null,
+    /** Presente só nos itens que não são o bilhete (ex.: `"voucher"`). O bilhete não tem `tipo`. */
+    val tipo: String? = null,
+)
+
+/** Item `{"tipo": "voucher", ...}` da resposta de `bilhete-mapeado` (voucher de parceiro). */
+@Serializable
+data class BilheteVoucherDto(
+    val tipo: String? = null,
+    val parceiro: String? = null,
+    val codigo: String? = null,
+    val passageiro: String? = null,
+    val trecho: String? = null,
+    val data: String? = null,
+    val nbpe: String? = null,
+    val barcode: String? = null,
 )
 
 @Serializable
@@ -86,16 +109,6 @@ data class BilheteEmbarqueDto(
     val observacao: String? = null,
 )
 
-@Serializable
-data class BilheteValoresDto(
-    val tarifa: String? = null,
-    val taxaEmbarque: String? = null,
-    val valorTotal: String? = null,
-    val desconto: String? = null,
-    val taxaAdicional: String? = null,
-    val valorAPagar: String? = null,
-)
-
 fun BilheteMapeadoDto.toDomain(): BilheteMapeado = BilheteMapeado(
     logo = logo?.takeIf { it.isNotBlank() },
     agencia = BilheteAgencia(
@@ -129,14 +142,7 @@ fun BilheteMapeadoDto.toDomain(): BilheteMapeado = BilheteMapeado(
         observacao = embarque?.observacao.orEmpty(),
     ),
     comodo = comodo.orEmpty(),
-    valores = BilheteValores(
-        tarifa = valores?.tarifa.orEmpty(),
-        taxaEmbarque = valores?.taxaEmbarque.orEmpty(),
-        valorTotal = valores?.valorTotal.orEmpty(),
-        desconto = valores?.desconto.orEmpty(),
-        taxaAdicional = valores?.taxaAdicional.orEmpty(),
-        valorAPagar = valores?.valorAPagar.orEmpty(),
-    ),
+    valores = valores.toBilheteValores(),
     formasPagamento = formasPagamento.toStringMap(),
     troco = troco.orEmpty(),
     passageiros = passageiros,
@@ -146,7 +152,61 @@ fun BilheteMapeadoDto.toDomain(): BilheteMapeado = BilheteMapeado(
     tributos = tributos.orEmpty(),
     observacoes = observacoes,
     pdf417 = pdf417?.takeIf { it.isNotBlank() },
+    homologacao = homologacao.orEmpty(),
 )
+
+fun BilheteVoucherDto.toDomain(): BilheteVoucher = BilheteVoucher(
+    parceiro = parceiro.orEmpty(),
+    codigo = codigo.orEmpty(),
+    passageiro = passageiro.orEmpty(),
+    trecho = trecho.orEmpty(),
+    data = data.orEmpty(),
+    nbpe = nbpe.orEmpty(),
+    barcode = barcode.orEmpty(),
+)
+
+/**
+ * Corpo de `GET passagens/{id}/bilhete-mapeado` (sem envelope). O backend atual devolve um ARRAY
+ * `[bilhete, voucher?]`: o bilhete é o item SEM `tipo`; o voucher (opcional) tem `"tipo": "voucher"`
+ * e vai anexado ao bilhete pra ser impresso depois dele. Backend antigo devolvia o bilhete como
+ * objeto puro — também aceito.
+ */
+fun parseBilheteMapeado(body: JsonElement, json: Json = NetworkJson): BilheteMapeado {
+    val itens: List<JsonObject> = when (body) {
+        is JsonArray -> body.filterIsInstance<JsonObject>()
+        is JsonObject -> listOf(body)
+        else -> emptyList()
+    }
+    val bilheteObj = itens.firstOrNull { it.tipo() == null }
+        ?: throw IllegalArgumentException("bilhete-mapeado sem item de bilhete (itens=${itens.size})")
+    val voucher = itens.firstOrNull { it.tipo().equals("voucher", ignoreCase = true) }
+        ?.let { json.decodeFromJsonElement(BilheteVoucherDto.serializer(), it).toDomain() }
+    return json.decodeFromJsonElement(BilheteMapeadoDto.serializer(), bilheteObj)
+        .toDomain()
+        .copy(voucher = voucher)
+}
+
+/** `tipo` do item; ausente, null ou vazio = é o bilhete. */
+private fun JsonObject.tipo(): String? =
+    (this["tipo"] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content?.takeIf { it.isNotBlank() }
+
+/**
+ * `valores` do bilhete-mapeado: as chaves de linha (tarifa, taxaEmbarque, taxaAdicional, seguro,
+ * SVI, ...Adicionais) na ordem recebida, e os totais (valorTotal, desconto, valorAPagar) à parte.
+ * Linhas com valor vazio são descartadas.
+ */
+internal fun JsonElement?.toBilheteValores(): BilheteValores {
+    val mapa = toStringMap()
+    return BilheteValores(
+        linhas = mapa
+            .filterKeys { it !in BilheteValores.ChavesDeTotal }
+            .filterValues { it.isNotBlank() }
+            .map { (chave, valor) -> BilheteLinhaValor(chave, valor) },
+        valorTotal = mapa["valorTotal"].orEmpty(),
+        desconto = mapa["desconto"].orEmpty(),
+        valorAPagar = mapa["valorAPagar"].orEmpty(),
+    )
+}
 
 /**
  * Aceita JsonObject (`{"Pix": 121}`) e ignora `[]`/null (map vazio do backend). Valores numéricos

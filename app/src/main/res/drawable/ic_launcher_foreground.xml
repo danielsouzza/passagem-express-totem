@@ -1,8 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="74dp"
-        android:height="74dp"
-        android:gravity="center"
-        android:drawable="@drawable/express" />
-</layer-list>
+<!-- Ícone adaptativo: símbolo da Passagem Express centralizado na zona segura (66dp). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.11"
+        android:scaleY="0.11"
+        android:translateX="26.3"
+        android:translateY="30.6">
+        <path
+            android:fillColor="#FF9100"
+            android:pathData="M16,0 L235,0 Q285,0 285,50 L285,238 Q285,288 235,288 L14,288 Q0,288 0,274 L0,16 Q0,0 16,0 Z" />
+        <path
+            android:fillColor="#D34204"
+            android:pathData="M6,305 L172,305 Q182,305 182,315 L182,414 Q182,426 171,419 L4,314 Q-2,309 6,305 Z" />
+        <path
+            android:fillColor="#0311CA"
+            android:pathData="M332,0 L494,0 Q504,0 504,10 L504,64 Q504,74 494,74 L332,74 Q322,74 322,64 L322,10 Q322,0 332,0 Z" />
+        <path
+            android:fillColor="#0311CA"
+            android:pathData="M332,107 L446,107 Q456,107 456,117 L456,172 Q456,182 446,182 L332,182 Q322,182 322,172 L322,117 Q322,107 332,107 Z" />
+        <path
+            android:fillColor="#0311CA"
+            android:pathData="M332,214 L494,214 Q504,214 504,224 L504,278 Q504,288 494,288 L332,288 Q322,288 322,278 L322,224 Q322,214 332,214 Z" />
+    </group>
+</vector>

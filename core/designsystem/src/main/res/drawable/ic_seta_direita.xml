@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Seta do botão "Comprar passagem" (cor via tint) (convertido do Figma). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="18dp"
+    android:height="18dp"
+    android:viewportWidth="18"
+    android:viewportHeight="18">
+    <!-- Vector -->
+    <path
+        android:pathData="M2.5 9H14.5M9.5 14L14.5 9L9.5 4"
+        android:strokeColor="#121DBC"
+        android:strokeWidth="2.15"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

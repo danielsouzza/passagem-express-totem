@@ -1,5 +1,6 @@
 package com.example.passagenexpress.core.designsystem.component
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -26,8 +27,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.passagenexpress.core.designsystem.theme.TotemTheme
 
 /**
@@ -36,7 +39,7 @@ import com.example.passagenexpress.core.designsystem.theme.TotemTheme
  * opens via [onClick].
  *
  * Visual feedback:
- *  - Border thickens + turns primary color when [focused] (keypad is open targeting this field)
+ *  - Border thickens and uses [focusedBorderColor] when [focused]
  *  - Blinking caret rendered after the value (or by itself when empty) while focused
  *  - Border + label turn error color when [error] is set
  *
@@ -52,13 +55,19 @@ fun TotemInputField(
     error: String? = null,
     focused: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
+    focusedBorderColor: Color = MaterialTheme.colorScheme.primary,
 ) {
     val borderColor = when {
         error != null -> MaterialTheme.colorScheme.error
-        focused -> MaterialTheme.colorScheme.primary
+        focused -> focusedBorderColor
         else -> MaterialTheme.colorScheme.outline
     }
-    val borderWidth = if (focused || error != null) TotemTheme.dimens.borderWide else TotemTheme.dimens.hairline
+    // Foco: 3 dp na cor primária, bem distinguível do contorno em repouso (1 dp outline).
+    val borderWidth = when {
+        focused -> 3.dp
+        error != null -> TotemTheme.dimens.borderWide
+        else -> TotemTheme.dimens.hairline
+    }
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space4),
@@ -82,7 +91,7 @@ fun TotemInputField(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 18.sp, letterSpacing = 0.sp),
                         color = when {
                             error != null -> MaterialTheme.colorScheme.error
                             focused -> MaterialTheme.colorScheme.primary
@@ -112,7 +121,7 @@ fun TotemInputField(
         if (error != null) {
             Text(
                 text = error,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 16.sp),
                 color = MaterialTheme.colorScheme.error,
             )
         }
@@ -122,7 +131,8 @@ fun TotemInputField(
 @Composable
 private fun BlinkingCaret() {
     val transition = rememberInfiniteTransition(label = "caret")
-    val alpha by transition.animateFloat(
+    // State lido só no desenho (graphicsLayer): o piscar não recompõe o campo a cada quadro.
+    val alpha = transition.animateFloat(
         initialValue = 1f,
         targetValue = 0f,
         animationSpec = infiniteRepeatable(
@@ -136,7 +146,8 @@ private fun BlinkingCaret() {
             .padding(start = 2.dp)
             .width(2.dp)
             .height(22.dp)
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = alpha)),
+            .graphicsLayer { this.alpha = alpha.value }
+            .background(MaterialTheme.colorScheme.primary),
     )
 }
 

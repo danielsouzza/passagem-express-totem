@@ -2,7 +2,13 @@
 <resources>
     <string name="idle_brand">Passagem Express</string>
     <string name="idle_tap_to_start">Toque para começar</string>
-    <string name="idle_tagline">Compre seu bilhete e embarque em menos de um minuto.</string>
+    <string name="idle_tagline">Compre sua passagem sem fila.</string>
     <string name="idle_terminal_fallback">Terminal Marítimo</string>
     <string name="idle_settings">Configurações</string>
+    <string name="idle_choice_title">Como você quer viajar?</string>
+    <string name="idle_choice_boat">Barco</string>
+    <string name="idle_choice_boat_desc">Viagens hidroviárias regionais</string>
+    <string name="idle_choice_bus">Ônibus</string>
+    <string name="idle_choice_bus_desc">Viagens rodoviárias para todo o Brasil</string>
+    <string name="idle_choice_cta">Comprar passagem</string>
 </resources>

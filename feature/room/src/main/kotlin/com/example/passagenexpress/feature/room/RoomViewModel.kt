@@ -115,7 +115,10 @@ class RoomViewModel @Inject constructor(
     }
 
     fun onAvancar() {
-        if (_uiState.value.startingSale || _uiState.value.selecionados.isEmpty()) return
+        // Reserva ainda em voo: se ela falhar, o cômodo sai da seleção, mas a venda já teria
+        // sido iniciada com ele. Espera a resposta (o botão volta a responder em seguida).
+        val atual = _uiState.value
+        if (atual.startingSale || atual.reservaInFlight || atual.selecionados.isEmpty()) return
         _uiState.update { it.copy(startingSale = true, erroTransitorio = null) }
         viewModelScope.launch {
             val sel = _uiState.value.selecionados
@@ -144,7 +147,7 @@ class RoomViewModel @Inject constructor(
                 is AppResult.Failure -> _uiState.update {
                     it.copy(
                         startingSale = false,
-                        erroTransitorio = result.error.message,
+                        erroTransitorio = result.error.message.orEmpty(),
                     )
                 }
             }
@@ -183,6 +186,13 @@ class RoomViewModel @Inject constructor(
                 else -> Mode.Livres
             }
 
+            // Sem a lista de livres, o modo "livre" mostraria tudo esgotado (quantidade 0) em vez
+            // do erro com "Tentar de novo". Nos outros modos ela só alimenta os tipos avulsos.
+            if (mode == Mode.Livres && livresResult is AppResult.Failure) {
+                _uiState.update { it.copy(content = RoomContentState.Error(livresResult.error.message)) }
+                return@launch
+            }
+
             val tiposLivresCamarotes = bucketsForOutros(trecho.tiposComodos, livres)
             val tiposLivresAll = bucketsForLivres(trecho, livres)
 
@@ -208,9 +218,7 @@ class RoomViewModel @Inject constructor(
                                 ),
                             )
                         }
-                        is AppResult.Failure -> RoomContentState.Error(
-                            res.error.message ?: "Erro ao carregar poltronas",
-                        )
+                        is AppResult.Failure -> RoomContentState.Error(res.error.message)
                     }
                 }
                 Mode.Camarotes -> {
@@ -220,14 +228,37 @@ class RoomViewModel @Inject constructor(
                             camarotes = res.value[CAMAROTE_TIPO_ID].orEmpty(),
                             tiposLivres = tiposLivresCamarotes,
                         )
-                        is AppResult.Failure -> RoomContentState.Error(
-                            res.error.message ?: "Erro ao carregar camarotes",
-                        )
+                        is AppResult.Failure -> RoomContentState.Error(res.error.message)
                     }
                 }
                 Mode.Livres -> RoomContentState.Livres(tipos = tiposLivresAll)
             }
-            _uiState.update { it.copy(content = content) }
+            _uiState.update { state ->
+                // Tipos livres (sem reserva no backend): já entra com 1 do primeiro tipo disponível,
+                // em qualquer modo — no modo poltronas/camarotes vale para os tipos avulsos ao lado
+                // (ex.: rede). Assento marcado e camarote exigem reserva, então nunca são
+                // auto-selecionados. Só se o cliente ainda não escolheu nada (ex.: "Tentar
+                // novamente" não sobrescreve).
+                val tiposAuto = when (content) {
+                    is RoomContentState.Livres -> content.tipos
+                    is RoomContentState.Poltronas -> content.tiposLivres
+                    is RoomContentState.Camarotes -> content.tiposLivres
+                    else -> emptyList()
+                }
+                val autoSelecao = if (state.selecionados.isEmpty()) {
+                    autoSelecaoTiposLivres(tiposAuto)
+                } else {
+                    emptyMap()
+                }
+                state.copy(
+                    content = content,
+                    selecionados = if (autoSelecao.isEmpty()) {
+                        state.selecionados
+                    } else {
+                        state.selecionados.copy(porTipo = autoSelecao)
+                    },
+                )
+            }
         }
     }
 
@@ -246,7 +277,7 @@ class RoomViewModel @Inject constructor(
                 is AppResult.Failure -> _uiState.update { state ->
                     state.copy(
                         reservaInFlight = false,
-                        erroTransitorio = r.error.message,
+                        erroTransitorio = r.error.message.orEmpty(),
                         selecionados = state.selecionados.copy(
                             porId = state.selecionados.porId.filterNot { it.id == comodo.id },
                         ),
@@ -271,7 +302,7 @@ class RoomViewModel @Inject constructor(
                 is AppResult.Failure -> _uiState.update { state ->
                     state.copy(
                         reservaInFlight = false,
-                        erroTransitorio = r.error.message,
+                        erroTransitorio = r.error.message.orEmpty(),
                         selecionados = state.selecionados.copy(
                             porId = state.selecionados.porId + comodo,
                         ),

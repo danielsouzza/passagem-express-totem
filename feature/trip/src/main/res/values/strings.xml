@@ -5,6 +5,8 @@
     <string name="trip_subtitle_origin">Saindo de %1$s</string>
     <string name="trip_loading">Buscando viagens…</string>
     <string name="trip_error_title">Falha ao buscar viagens</string>
+    <string name="trip_error_message">Não foi possível carregar as viagens. Tente novamente.</string>
+    <string name="trip_filter_destinations_error">Não foi possível carregar os destinos. Tente novamente.</string>
     <string name="trip_empty_title">Sem viagens nesta data</string>
     <string name="trip_empty_message">Não há viagens disponíveis para a data selecionada.</string>
     <string name="trip_next_available_title">Próxima viagem disponível</string>
@@ -13,7 +15,10 @@
     <string name="trip_back">Voltar</string>
     <string name="trip_continue">Continuar</string>
     <string name="trip_minutes">min</string>
-    <string name="trip_seats_format">%1$d lugares</string>
+    <plurals name="trip_seats_format">
+        <item quantity="one">%1$d lugar livre</item>
+        <item quantity="other">%1$d lugares livres</item>
+    </plurals>
     <string name="trip_free_seating">Livre escolha</string>
     <string name="trip_assigned_seating">Poltrona marcada</string>
     <string name="trip_prev_date">Data anterior</string>
@@ -21,6 +26,7 @@
     <string name="trip_label_departure">Saída</string>
     <string name="trip_label_arrival">Chegada</string>
     <string name="trip_label_duration">Duração</string>
+    <string name="trip_label_from">a partir de</string>
     <string name="trip_label_per_person">Por pessoa</string>
     <string name="trip_label_pix">No pix</string>
     <string name="trip_filter_title">Alterar filtros</string>
@@ -34,4 +40,13 @@
     <string name="trip_filter_apply">Aplicar</string>
     <string name="trip_filter_cancel">Cancelar</string>
     <string name="trip_filter_destinations_empty">Nenhum destino disponível.</string>
+    <string name="trip_filter_search_label">Buscar destino</string>
+    <string name="trip_filter_search_hint">Digite o nome da cidade</string>
+    <string name="trip_filter_search_empty">Nenhum destino encontrado.</string>
+    <string name="trip_filter_search_clear">Limpar busca</string>
+    <string name="trip_filter_search_done">Concluído</string>
+    <string name="trip_filter_search_close">Fechar teclado</string>
+    <string name="trip_filter_search_delete">Apagar</string>
+    <string name="trip_filter_search_space">Espaço</string>
+    <string name="trip_filter_search_shift">Maiúsculas</string>
 </resources>

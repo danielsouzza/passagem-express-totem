@@ -94,6 +94,10 @@ data class IniciarVendaResponseDto(
 data class IniciarVendaDataDto(
     val trecho: TrechoDto? = null,
     val comodos: List<ComodoDto> = emptyList(),
+    /** Apólice que o canal pode vender na perna (null = não oferecer seguro). */
+    val seguro: SeguroOfertaDto? = null,
+    /** Taxa de serviço da perna (null = não cobra). */
+    @SerialName("taxa_servico") val taxaServico: TaxaServicoDto? = null,
 )
 
 @Serializable

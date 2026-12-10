@@ -11,4 +11,6 @@
     <string name="print_failed_hint">Don\'t worry: the ticket was also sent to the passengers\' phones.</string>
     <string name="print_retry">Try again</string>
     <string name="print_finish">Finish</string>
+    <string name="print_sent_phone_title">Ticket sent to your phone</string>
+    <string name="print_no_printer_warning">Not printed: no printer connected.</string>
 </resources>

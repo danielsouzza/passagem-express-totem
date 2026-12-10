@@ -1,5 +1,6 @@
 package com.example.passagenexpress.feature.bus.passengers
 
+import com.example.passagenexpress.core.domain.validation.TelefoneBr
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.passagenexpress.core.common.result.AppResult
@@ -17,12 +18,15 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import javax.inject.Inject
+import com.example.passagenexpress.core.domain.validation.Cpf
+import com.example.passagenexpress.core.domain.validation.DadoMascarado
+import com.example.passagenexpress.core.domain.validation.NomePassageiro
 
 /** Campo do passageiro — também é o passo do modal guiado (mesma ordem do fluxo de barco). */
 enum class CampoPassageiro { Documento, Nome, Telefone, Nascimento, Email }
 
 /** Erros de validação por campo (chaves de string resolvidas na tela). */
-enum class ErroCampo { Obrigatorio, CpfInvalido, DocumentoInvalido, NomeInvalido, DataInvalida, TelefoneInvalido, EmailInvalido }
+enum class ErroCampo { Obrigatorio, CpfInvalido, DocumentoInvalido, NomeInvalido, NomeLongo, DataInvalida, TelefoneInvalido, EmailInvalido }
 
 data class PassageiroOnibusForm(
     /** Poltrona deste passageiro (exibição). */
@@ -40,6 +44,22 @@ data class PassageiroOnibusForm(
 )
 
 /**
+ * P1 (LGPD) — "É você?": cadastro achado pelo documento mostra o [nome] e só documento/telefone
+ * mascarados. Nada entra no formulário antes da confirmação (mesmo modelo do barco).
+ */
+data class LookupConfirmOnibus(
+    val index: Int,
+    val nome: String,
+    val documentoMascarado: String,
+    val telefoneMascarado: String,
+    /** Dados do cadastro aplicados só se o cliente confirmar. */
+    val telefone: String,
+    val nascimento: String,
+    val email: String,
+    val fromModal: Boolean,
+)
+
+/**
  * Mesmo modelo da tela de passageiros do barco (`PassengerViewModel`): lista de cards por assento;
  * o ativo abre o **modal guiado** (Documento → Nome → Telefone → Nascimento) e, depois, pode ser
  * editado campo a campo com o teclado inline. Diferença do ônibus: o passageiro 1 também é o
@@ -53,6 +73,8 @@ data class BusPassengersUiState(
     /** Campo editado pelo teclado inline (modal fechado). */
     val campo: CampoPassageiro? = null,
     val buscandoCadastro: Boolean = false,
+    /** "É você?" aberto (P1). */
+    val lookupConfirm: LookupConfirmOnibus? = null,
     val concluido: Boolean = false,
 ) {
     val form: PassageiroOnibusForm? get() = forms.getOrNull(ativo)
@@ -170,7 +192,7 @@ class BusPassengersViewModel @Inject constructor(
         }
         val passageiros = s.forms.map { form ->
             PassageiroOnibus(
-                nome = form.nome.trim().replace(Regex("\\s+"), " "),
+                nome = NomePassageiro.normalizar(form.nome),
                 tipoDoc = form.tipoDoc,
                 documento = form.documento,
                 nascimento = parseNascimento(form.nascimento)!!,
@@ -205,11 +227,10 @@ class BusPassengersViewModel @Inject constructor(
         editarAtivo { f ->
             val novo = when (campo) {
                 CampoPassageiro.Documento -> {
-                    val permitido = if (f.tipoDoc == TipoDocOnibus.Passaporte) c.isLetterOrDigit() else c.isDigit()
-                    if (!permitido || f.documento.length >= maxDoc(f.tipoDoc)) f
-                    else f.copy(documento = f.documento + c.uppercaseChar())
+                    val doc = aceitarCharDocumento(f.tipoDoc, f.documento, c)
+                    if (doc == null) f else f.copy(documento = doc)
                 }
-                CampoPassageiro.Nome -> if (f.nome.length >= 80) f else f.copy(nome = f.nome + c)
+                CampoPassageiro.Nome -> if (!NomePassageiro.podeDigitar(f.nome, c)) f else f.copy(nome = f.nome + c)
                 CampoPassageiro.Telefone -> if (!c.isDigit() || f.telefone.length >= 11) f else f.copy(telefone = f.telefone + c)
                 CampoPassageiro.Nascimento -> if (!c.isDigit() || f.nascimento.length >= 8) f else f.copy(nascimento = f.nascimento + c)
                 CampoPassageiro.Email -> if (c == ' ' || f.email.length >= 120) f else f.copy(email = f.email + c.lowercaseChar())
@@ -243,9 +264,13 @@ class BusPassengersViewModel @Inject constructor(
     // --- Busca do cadastro (mesmo endpoint do barco) ---------------------
 
     private fun buscarCadastro(index: Int, form: PassageiroOnibusForm, fromModal: Boolean) {
+        // Toque duplo no "Continuar" enquanto a busca roda não dispara outra.
+        if (_uiState.value.buscandoCadastro) return
         _uiState.update { it.copy(buscandoCadastro = true) }
         viewModelScope.launch {
-            val p = (buscarPassageiro(form.tipoDoc.toTipoDocumento(), form.documento) as? AppResult.Success)?.value
+            val p = (buscarPassageiro(form.tipoDoc.toTipoDocumento(), form.documento) as? AppResult.Success)
+                ?.value
+                ?.takeIf { it.nome.isNotBlank() }
             _uiState.update { s ->
                 if (p == null) {
                     // Não achou: segue guiando campo a campo.
@@ -255,25 +280,60 @@ class BusPassengersViewModel @Inject constructor(
                         s.copy(buscandoCadastro = false)
                     }
                 } else {
-                    val forms = s.forms.mapIndexed { i, f ->
-                        if (i != index) f else f.copy(
-                            nome = p.nome.ifBlank { f.nome },
-                            telefone = p.telefone.filter(Char::isDigit).ifBlank { f.telefone },
+                    // Achou: não preenche nada ainda (P1/LGPD). Mostra "É você?" com o nome e
+                    // documento/telefone mascarados; só preenche se o cliente confirmar.
+                    s.copy(
+                        buscandoCadastro = false,
+                        lookupConfirm = LookupConfirmOnibus(
+                            index = index,
+                            nome = NomePassageiro.normalizar(p.nome),
+                            documentoMascarado = DadoMascarado.documento(form.documento),
+                            telefoneMascarado = DadoMascarado.telefone(p.telefone),
+                            telefone = p.telefone.filter(Char::isDigit).takeIf { it.length in 10..11 }.orEmpty(),
                             nascimento = p.dataNascimento
                                 ?.let { d -> "%02d%02d%04d".format(d.dayOfMonth, d.monthValue, d.year) }
-                                ?: f.nascimento,
-                            email = f.email.ifBlank { p.email.orEmpty() },
-                        )
-                    }
-                    val preenchido = s.copy(buscandoCadastro = false, forms = forms)
-                    // Achou: fecha o modal e mostra o form preenchido pra revisão — mas se ainda faltar
-                    // algo obrigatório (ex.: e-mail do contato), continua guiando a partir do que falta.
-                    val falta = CampoPassageiro.entries
-                        .drop(1)
-                        .firstOrNull { c -> validar(c, forms[index], s.ehContato(index)) != null }
-                    if (fromModal) preenchido.copy(modalStep = falta) else preenchido
+                                .orEmpty(),
+                            email = p.email.orEmpty().trim(),
+                            fromModal = fromModal,
+                        ),
+                    )
                 }
             }
+        }
+    }
+
+    /**
+     * Resposta do "É você?". Sim: preenche nome, telefone, nascimento (e e-mail do contato, se vazio)
+     * e segue guiando pelo que faltar. Não: nada é preenchido e o modal segue pro Nome.
+     */
+    fun onConfirmarLookup(confirmado: Boolean) {
+        _uiState.update { s ->
+            val c = s.lookupConfirm ?: return@update s
+            val semConfirm = s.copy(lookupConfirm = null)
+            if (c.index !in s.forms.indices) return@update semConfirm
+            if (!confirmado) {
+                return@update if (c.fromModal && s.modalStep == CampoPassageiro.Documento) {
+                    semConfirm.copy(modalStep = CampoPassageiro.Nome)
+                } else {
+                    semConfirm
+                }
+            }
+            val forms = s.forms.mapIndexed { i, f ->
+                if (i != c.index) f else f.copy(
+                    nome = c.nome.ifBlank { f.nome },
+                    telefone = c.telefone.ifBlank { f.telefone },
+                    nascimento = c.nascimento.ifBlank { f.nascimento },
+                    email = if (s.ehContato(i)) f.email.ifBlank { c.email } else f.email,
+                    erros = emptyMap(),
+                )
+            }
+            val preenchido = semConfirm.copy(forms = forms)
+            // Fecha o modal e mostra o form pra revisão — mas se ainda faltar algo obrigatório
+            // (ex.: e-mail do contato, nome sem sobrenome), continua guiando a partir do que falta.
+            val falta = CampoPassageiro.entries
+                .drop(1)
+                .firstOrNull { campo -> validar(campo, forms[c.index], s.ehContato(c.index)) != null }
+            if (c.fromModal) preenchido.copy(modalStep = falta) else preenchido
         }
     }
 
@@ -285,7 +345,7 @@ class BusPassengersViewModel @Inject constructor(
     private fun validar(campo: CampoPassageiro, f: PassageiroOnibusForm, contato: Boolean): ErroCampo? = when (campo) {
         CampoPassageiro.Documento -> when {
             f.documento.isBlank() -> ErroCampo.Obrigatorio
-            f.tipoDoc == TipoDocOnibus.Cpf && !cpfValido(f.documento) -> ErroCampo.CpfInvalido
+            f.tipoDoc == TipoDocOnibus.Cpf && !Cpf.valido(f.documento) -> ErroCampo.CpfInvalido
             f.tipoDoc == TipoDocOnibus.Rg && f.documento.length !in 5..15 -> ErroCampo.DocumentoInvalido
             f.tipoDoc == TipoDocOnibus.Passaporte && f.documento.length !in 6..20 -> ErroCampo.DocumentoInvalido
             f.tipoDoc == TipoDocOnibus.Cnh && f.documento.length != 11 -> ErroCampo.DocumentoInvalido
@@ -294,7 +354,7 @@ class BusPassengersViewModel @Inject constructor(
         CampoPassageiro.Nome -> nomeErro(f.nome)
         CampoPassageiro.Telefone -> when {
             f.telefone.isBlank() -> ErroCampo.Obrigatorio
-            f.telefone.length !in 10..11 -> ErroCampo.TelefoneInvalido
+            !TelefoneBr.valido(f.telefone) -> ErroCampo.TelefoneInvalido
             else -> null
         }
         CampoPassageiro.Nascimento -> when {
@@ -310,13 +370,12 @@ class BusPassengersViewModel @Inject constructor(
         }
     }
 
-    private fun nomeErro(nome: String): ErroCampo? {
-        val limpo = nome.trim().replace(Regex("\\s+"), " ")
-        if (limpo.isEmpty()) return ErroCampo.Obrigatorio
-        // Regra do site: só letras, ao menos 2 palavras e 5 caracteres.
-        val soLetras = limpo.all { it.isLetter() || it == ' ' || it == '\'' || it == '-' }
-        val palavras = limpo.split(' ').count { it.isNotBlank() }
-        return if (!soLetras || palavras < 2 || limpo.length < 5) ErroCampo.NomeInvalido else null
+    /** Regra única de nome (core/domain): nome e sobrenome, só letras, até 60 caracteres. */
+    private fun nomeErro(nome: String): ErroCampo? = when (NomePassageiro.validar(nome)) {
+        null -> null
+        NomePassageiro.Erro.Obrigatorio -> ErroCampo.Obrigatorio
+        NomePassageiro.Erro.Invalido -> ErroCampo.NomeInvalido
+        NomePassageiro.Erro.Longo -> ErroCampo.NomeLongo
     }
 
     private fun editarAtivo(transform: (PassageiroOnibusForm) -> PassageiroOnibusForm) {
@@ -324,13 +383,6 @@ class BusPassengersViewModel @Inject constructor(
             val f = s.form ?: return@update s
             s.copy(forms = s.forms.toMutableList().also { it[s.ativo] = transform(f) })
         }
-    }
-
-    private fun maxDoc(tipo: TipoDocOnibus): Int = when (tipo) {
-        TipoDocOnibus.Cpf -> 11
-        TipoDocOnibus.Rg -> 15
-        TipoDocOnibus.Passaporte -> 20
-        TipoDocOnibus.Cnh -> 11
     }
 
     private fun TipoDocOnibus.toTipoDocumento(): TipoDocumento = when (this) {
@@ -345,6 +397,31 @@ class BusPassengersViewModel @Inject constructor(
     }
 }
 
+/**
+ * Aplica [c] ao documento [atual] do tipo [tipo]; null = tecla recusada.
+ * P2: RG aceita "X" só como último caractere (dígito verificador); passaporte é alfanumérico.
+ */
+internal fun aceitarCharDocumento(tipo: TipoDocOnibus, atual: String, c: Char): String? {
+    val max = when (tipo) {
+        TipoDocOnibus.Cpf -> 11
+        TipoDocOnibus.Rg -> 15
+        TipoDocOnibus.Passaporte -> 20
+        TipoDocOnibus.Cnh -> 11
+    }
+    if (atual.length >= max) return null
+    val ch = c.uppercaseChar()
+    return when (tipo) {
+        TipoDocOnibus.Passaporte -> if (ch.isLetterOrDigit()) atual + ch else null
+        TipoDocOnibus.Rg -> when {
+            atual.endsWith('X') -> null
+            ch.isDigit() -> atual + ch
+            ch == 'X' && atual.isNotEmpty() -> atual + ch
+            else -> null
+        }
+        else -> if (ch.isDigit()) atual + ch else null
+    }
+}
+
 /** "ddMMyyyy" → data válida, não futura e com até 120 anos. */
 internal fun parseNascimento(digits: String): LocalDate? {
     if (digits.length != 8) return null
@@ -356,11 +433,5 @@ internal fun parseNascimento(digits: String): LocalDate? {
     return date.takeIf { !it.isAfter(hoje) && it.isAfter(hoje.minusYears(120)) }
 }
 
-/** Dígitos verificadores do CPF (mesma regra do `validarCPF` do site). */
-internal fun cpfValido(cpf: String): Boolean {
-    if (cpf.length != 11 || !cpf.all(Char::isDigit) || cpf.all { it == cpf[0] }) return false
-    val n = cpf.map { it - '0' }
-    val d1 = (0 until 9).sumOf { n[it] * (10 - it) }.let { (it * 10 % 11) % 10 }
-    val d2 = (0 until 10).sumOf { n[it] * (11 - it) }.let { (it * 10 % 11) % 10 }
-    return d1 == n[9] && d2 == n[10]
-}
+/** Dígitos verificadores do CPF — delega para a regra única do core/domain ([Cpf.valido]). */
+internal fun cpfValido(cpf: String): Boolean = Cpf.valido(cpf)

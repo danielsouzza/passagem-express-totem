@@ -1,10 +1,18 @@
 package com.example.passagenexpress.feature.passenger
 
 import com.example.passagenexpress.core.domain.model.Comodo
+import com.example.passagenexpress.core.domain.model.SeguroOferta
 import com.example.passagenexpress.core.domain.model.TipoDocumento
 
 data class PassengerUiState(
     val trechoId: Long = 0,
+    /** Seguro oferecido na perna; null = sem a opção "Incluir seguro". */
+    val seguro: SeguroOferta? = null,
+    val valoresSeguroPorComodo: Map<Long, Double> = emptyMap(),
+    val seguroSelecionado: Boolean = false,
+    /** P5: o cliente já tocou em "Sim, incluir" ou "Não, obrigado" no card (dispensa o diálogo). */
+    val seguroRespondido: Boolean = false,
+    val seguroModalVisivel: Boolean = false,
     val forms: List<PassageiroForm> = emptyList(),
     val activeIndex: Int = 0,
     val keypadField: KeypadField? = null,
@@ -15,11 +23,21 @@ data class PassengerUiState(
      */
     val modalStep: PassengerModalStep? = null,
     val cpfLookupInFlight: Boolean = false,
+    /** Cadastro achado pelo documento, aguardando "É você?" (P1). */
+    val lookupConfirm: LookupConfirm? = null,
     val submitting: Boolean = false,
     val erroGeral: String? = null,
     val completed: PassengerCompleted? = null,
 ) {
     val form: PassageiroForm? get() = forms.getOrNull(activeIndex)
+
+    internal val passageirosDaCompra: List<PassageiroForm>
+        get() = forms.filterIndexed { i, form ->
+            !isExtraOccupant(i) || (!form.skipped && form.documentoDisplay.isNotBlank())
+        }
+
+    internal val valorSeguro: Double
+        get() = passageirosDaCompra.sumOf { valoresSeguroPorComodo[it.comodo.id] ?: 0.0 }
 
     /**
      * Ocupante "extra" (removível): é o 2º+ passageiro de um mesmo cômodo — só acontece em
@@ -80,6 +98,8 @@ data class PassageiroForm(
     val errors: PassageiroFormErrors = PassageiroFormErrors(),
     /** Ocupante extra marcado como "vou sozinho": mantido como placeholder, descartado no envio. */
     val skipped: Boolean = false,
+    /** Passageiro quer o seguro da perna (`dataComodos[].seguro`). Só vale com [PassengerUiState.seguro]. */
+    val seguro: Boolean = false,
 )
 
 data class PassageiroFormErrors(
@@ -110,4 +130,19 @@ data class PassengerCompleted(
     val contato: ContatoForm,
     /** Trecho JSON opaco (`TrechoNavPayload` serializado), pra ser repassado em Payment sem re-encodar. */
     val rawTrechoArg: String,
+)
+
+/**
+ * Confirmação do cadastro achado pelo documento (LGPD): a tela mostra o [nome] e só
+ * [documentoMascarado]/[telefoneMascarado]. Nome, telefone e nascimento só entram no formulário
+ * se o cliente confirmar.
+ */
+data class LookupConfirm(
+    val formIndex: Int,
+    val nome: String,
+    val documentoMascarado: String,
+    val telefoneMascarado: String,
+    val telefoneDisplay: String?,
+    val nascimentoDisplay: String?,
+    val fromModal: Boolean,
 )

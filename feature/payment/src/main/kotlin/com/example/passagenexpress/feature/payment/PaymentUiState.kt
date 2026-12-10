@@ -9,10 +9,17 @@ data class PaymentUiState(
     val totalPassageiros: Int = 0,
     val totalPassagens: Double = 0.0,
     val totalTaxas: Double = 0.0,
+    /** Seguro contratado (do pedido criado no backend). */
+    val valorSeguro: Double = 0.0,
+    /** Taxa de serviço (do pedido criado no backend). */
+    val valorTaxaServico: Double = 0.0,
+    /** Total a pagar: `total` do pedido no backend (com seguro + taxa de serviço) assim que criado. */
     val total: Double = 0.0,
     val orderStage: OrderStage = OrderStage.Creating,
     val pedido: Pedido? = null,
     val selectedMethod: PaymentMethod = PaymentMethod.Pix,
+    /** Métodos liberados pelo operador (Configurações). Com um só, o seletor some. */
+    val metodosDisponiveis: List<PaymentMethod> = PaymentMethod.entries,
     val contactForm: ContactForm = ContactForm(),
     val pix: Pagamento.Pix? = null,
     val pixStage: PixStage = PixStage.Idle,
@@ -21,6 +28,7 @@ data class PaymentUiState(
     val paymentApproved: PaymentApproved? = null,
     val card: CardState = CardState(),
 )
+
 
 /**
  * Formulário do contato exibido no card de PIX — pré-preenchido com o passageiro #1
@@ -31,7 +39,10 @@ data class ContactForm(
     val cpfDisplay: String = "",
     val nomeError: String? = null,
     val cpfError: String? = null,
+    /** Teclado numérico do CPF aberto. */
     val keypadOpen: Boolean = false,
+    /** Teclado alfabético do nome aberto (G1: sem teclado nativo do Android). */
+    val nameKeypadOpen: Boolean = false,
 )
 
 /** Estado inicial: criando o pedido após chegar na tela. */
@@ -74,11 +85,22 @@ data class CardState(
     val installments: Int? = null,
     val amountCents: Long? = null,
     val secondsRemaining: Int = 0,
+    /**
+     * Modal "a cobrança vai aparecer na maquininha; confira o valor" aberto. A cobrança só é
+     * enviada depois que o cliente confirma nele.
+     */
+    val confirmOpen: Boolean = false,
 )
 
 sealed interface CardStage {
     /** Botão "Pagar com cartão" disponível. */
     data object Idle : CardStage
+
+    /**
+     * Antes de enviar: conferindo se sobrou cobrança anterior aberta na maquininha (cancelamento
+     * não confirmado). Ver `VerificarTerminalPointLivreUseCase`.
+     */
+    data object Checking : CardStage
 
     /** Chamando `POST /api/payments`. */
     data object Creating : CardStage
@@ -98,8 +120,23 @@ sealed interface CardStage {
     /** Status ERROR ou falha persistente de rede. */
     data class Failed(val message: String) : CardStage
 
-    /** 120s sem status terminal. */
+    /** Tempo esgotado e cobrança cancelada na maquininha (sem status terminal a tempo). */
     data object Timeout : CardStage
+
+    /** Pedindo ao backend para cancelar a cobrança na maquininha (cliente cancelou ou tempo esgotou). */
+    data object Canceling : CardStage
+
+    /**
+     * A maquininha ainda tem uma cobrança anterior aberta (cancelamento não confirmado). Nada foi
+     * enviado: o cliente não deve pagar o que estiver na tela do terminal.
+     */
+    data object TerminalBusy : CardStage
+
+    /**
+     * O backend não conseguiu cancelar (order já na tela da maquininha, rede): o cliente precisa
+     * cancelar na própria maquininha. Segue consultando o status — se for pago, vira [Success].
+     */
+    data object CancelUnconfirmed : CardStage
 }
 
 data class PaymentApproved(val pedidoId: Long)

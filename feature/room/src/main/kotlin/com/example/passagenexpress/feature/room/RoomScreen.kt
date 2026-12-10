@@ -1,5 +1,9 @@
 package com.example.passagenexpress.feature.room
 
+import java.time.LocalDateTime
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,6 +34,7 @@ import androidx.compose.material.icons.filled.AirlineSeatReclineNormal
 import androidx.compose.material.icons.filled.Anchor
 import androidx.compose.material.icons.filled.Bed
 import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DirectionsBoat
 import androidx.compose.material.icons.filled.DirectionsBoatFilled
@@ -50,7 +55,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -61,10 +73,12 @@ import com.example.passagenexpress.core.designsystem.component.TotemErrorState
 import com.example.passagenexpress.core.designsystem.component.TotemLoading
 import com.example.passagenexpress.core.designsystem.component.TotemPrimaryButton
 import com.example.passagenexpress.core.designsystem.component.TotemScreenScaffold
+import com.example.passagenexpress.core.designsystem.component.TotemScrollFadeColumn
 import com.example.passagenexpress.core.designsystem.component.TotemSecondaryButton
 import com.example.passagenexpress.core.designsystem.theme.TotemPalette
 import com.example.passagenexpress.core.designsystem.theme.TotemTheme
 import com.example.passagenexpress.core.domain.model.Comodo
+import com.example.passagenexpress.core.domain.model.EmbarcacaoCategoria
 import com.example.passagenexpress.core.domain.model.Trecho
 import com.example.passagenexpress.core.domain.model.precoDoComodo
 import com.example.passagenexpress.core.domain.repository.InicioVenda
@@ -122,8 +136,10 @@ private fun RoomContent(
 
     TotemScreenScaffold(
         step = 2,
+        icon = Icons.Filled.KingBed,
         totalSteps = 4,
         title = stringRes(R.string.room_title),
+        subtitle = stringRes(R.string.room_subtitle),
         footer = {
             TotemSecondaryButton(text = stringRes(R.string.room_back), onClick = onBack)
             Spacer(Modifier.width(TotemTheme.dimens.space12))
@@ -136,20 +152,22 @@ private fun RoomContent(
                 )
             }
         },
+        // R2: barra de total parcial sempre visível acima do rodapé quando há seleção.
+        stickyBottom = if (trecho != null && !state.selecionados.isEmpty()) ({
+            SelectedSection(trecho = trecho, selecionados = state.selecionados)
+        }) else null,
     ) {
         when {
             trecho == null || state.content is RoomContentState.Loading ->
                 TotemLoading(label = stringRes(R.string.room_loading))
             state.content is RoomContentState.Error -> TotemErrorState(
                 title = stringRes(R.string.room_error_title),
-                message = state.content.message,
+                message = state.content.message ?: stringRes(R.string.room_error_message),
                 actionLabel = stringRes(R.string.room_retry),
                 onAction = onRetry,
             )
-            else -> Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
+            else -> TotemScrollFadeColumn(
+                modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space16),
             ) {
                 TripInfoBanner(trecho = trecho)
@@ -213,7 +231,8 @@ private fun RoomContent(
                 }
                 if (state.erroTransitorio != null) {
                     TransientErrorBanner(
-                        message = state.erroTransitorio,
+                        // Vazio = erro técnico/rede filtrado (FEAT 04) → texto genérico.
+                        message = state.erroTransitorio.ifBlank { stringRes(R.string.room_error_transient) },
                         onDismiss = onDismissError,
                     )
                 }
@@ -230,33 +249,40 @@ private fun Legend() {
         horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space32, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.Top,
     ) {
-        LegendDot(color = LegendColors.Free, label = stringRes(R.string.room_legend_free))
-        LegendDot(color = LegendColors.Selected, label = stringRes(R.string.room_legend_selected))
-        LegendDot(color = LegendColors.Unavailable, label = stringRes(R.string.room_legend_unavailable))
+        LegendDot(color = LegendColors.Free, icon = null, label = stringRes(R.string.room_legend_free))
+        LegendDot(color = LegendColors.Selected, icon = SeatSelectedIcon, label = stringRes(R.string.room_legend_selected))
+        LegendDot(color = LegendColors.Unavailable, icon = SeatUnavailableIcon, label = stringRes(R.string.room_legend_unavailable))
     }
 }
 
 @Composable
-private fun LegendDot(color: Color, label: String) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+private fun LegendDot(color: Color, icon: ImageVector?, label: String) {
+    // R3: cor + ícone (✓ selecionado, ✕ indisponível) — não depende só da cor.
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space8),
     ) {
         Box(
             modifier = Modifier
-                .size(28.dp)
+                .size(36.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(color),
-        )
+            contentAlignment = Alignment.Center,
+        ) {
+            if (icon != null) {
+                Icon(imageVector = icon, contentDescription = null, tint = TotemPalette.Paper, modifier = Modifier.size(24.dp))
+            }
+        }
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = FontWeight.Medium,
-            ),
-            color = TotemPalette.InkMuted,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, fontWeight = FontWeight.Medium),
+            color = TotemPalette.Ink2,
         )
     }
 }
+
+private val SeatSelectedIcon: ImageVector get() = Icons.Filled.Check
+private val SeatUnavailableIcon: ImageVector get() = Icons.Filled.Close
 
 @Composable
 private fun FreeSeatingNotice() {
@@ -369,11 +395,27 @@ private fun SeatChip(
                     color = fg,
                 )
             }
+            // R3: mesmo ícone da legenda no canto (estado não só pela cor).
+            val stateIcon = when {
+                comodo == null -> null
+                comodo.isOcupado -> SeatUnavailableIcon
+                selected -> SeatSelectedIcon
+                else -> null
+            }
+            if (stateIcon != null) {
+                Icon(
+                    imageVector = stateIcon,
+                    contentDescription = null,
+                    tint = fg,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .size(20.dp),
+                )
+            }
         }
     }
 }
-
-private const val TIPO_ID_VEICULO = 6L
 
 private sealed interface RoomGridItem {
     val sortKey: Int
@@ -390,11 +432,6 @@ private sealed interface RoomGridItem {
     }
 }
 
-/** Lower sortKey = renders first. "rede" always wins. */
-private fun sortKeyFor(name: String): Int = when {
-    "rede" in name.lowercase() -> 0
-    else -> 1
-}
 
 private fun buildRoomGridItems(
     camarotes: List<Comodo>,
@@ -471,13 +508,12 @@ private fun RoomCard(
     onIncrement: (() -> Unit)? = null,
     onDecrement: (() -> Unit)? = null,
 ) {
-    val borderColor = when {
-        selected -> TotemPalette.Accent
-        disabled -> TotemPalette.Hairline
-        else -> TotemPalette.Hairline
-    }
-    val borderWidth = if (selected) 2.dp else 1.5.dp
+    // Selecionado: fundo azul claro; borda fina na cor de destaque quando selecionado,
+    // com o topo mais grosso que acompanha a curva dos cantos (como border-top no CSS).
+    val borderColor = if (selected) TotemPalette.Accent else TotemPalette.Hairline
+    val borderWidth = if (selected) 1.dp else 1.5.dp
     val bg = if (selected) TotemPalette.AccentTint else TotemPalette.Paper
+    val cardRadius = TotemTheme.dimens.radiusLg
     val nameColor = if (disabled) TotemPalette.InkMuted else TotemPalette.Ink
     val priceColor = if (selected) TotemPalette.Accent else TotemPalette.Ink
 
@@ -486,10 +522,18 @@ private fun RoomCard(
             .fillMaxWidth()
             .alpha(if (disabled) 0.5f else 1f)
             .clip(RoundedCornerShape(TotemTheme.dimens.radiusLg))
+            .drawWithContent {
+                drawContent()
+                drawCardBorder(
+                    color = borderColor,
+                    side = borderWidth.toPx(),
+                    top = 4.dp.toPx(),
+                    radius = cardRadius.toPx(),
+                )
+            }
             .clickable(enabled = !disabled, onClick = onClick),
         color = bg,
         shape = RoundedCornerShape(TotemTheme.dimens.radiusLg),
-        border = BorderStroke(borderWidth, borderColor),
     ) {
         Column(
             modifier = Modifier.padding(TotemTheme.dimens.space20),
@@ -500,11 +544,16 @@ private fun RoomCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
+                val isRede = "rede" in name.lowercase()
                 Icon(
-                    imageVector = roomIcon(name),
+                    imageVector = if (isRede) {
+                        ImageVector.vectorResource(R.drawable.ic_rede)
+                    } else {
+                        roomIcon(name)
+                    },
                     contentDescription = null,
                     tint = if (selected) TotemPalette.Accent else TotemPalette.Ink,
-                    modifier = Modifier.size(28.dp),
+                    modifier = if (isRede) Modifier.size(width = 54.dp, height = 28.dp) else Modifier.size(28.dp),
                 )
                 CapacityBadge(capacity = capacity)
             }
@@ -538,6 +587,7 @@ private fun RoomCard(
                         letterSpacing = (-0.3).sp,
                     ),
                     color = priceColor,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 if (selected && onIncrement != null && onDecrement != null) {
                     QtyStepper(
@@ -554,7 +604,7 @@ private fun RoomCard(
 @Composable
 private fun CapacityBadge(capacity: Int) {
     Surface(
-        color = TotemPalette.PaperDim,
+        color = TotemPalette.Accent,
         shape = RoundedCornerShape(TotemTheme.dimens.radiusPill),
     ) {
         Row(
@@ -565,13 +615,13 @@ private fun CapacityBadge(capacity: Int) {
             Icon(
                 imageVector = Icons.Filled.Person,
                 contentDescription = null,
-                tint = TotemPalette.InkMuted,
+                tint = TotemPalette.Paper,
                 modifier = Modifier.size(14.dp),
             )
             Text(
                 text = capacity.toString(),
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = TotemPalette.InkMuted,
+                color = TotemPalette.Paper,
             )
         }
     }
@@ -585,7 +635,7 @@ private fun QtyStepper(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space12),
     ) {
         StepperButton(
             icon = Icons.Filled.Remove,
@@ -595,9 +645,9 @@ private fun QtyStepper(
         )
         Text(
             text = quantity.toString(),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
             color = TotemPalette.Ink,
-            modifier = Modifier.widthIn(min = 20.dp),
+            modifier = Modifier.widthIn(min = 32.dp),
             textAlign = TextAlign.Center,
         )
         StepperButton(
@@ -616,16 +666,15 @@ private fun StepperButton(
     description: String,
     onClick: () -> Unit,
 ) {
-    val bg = if (filled) TotemPalette.Accent else TotemPalette.Paper
-    val fg = if (filled) TotemPalette.Paper else TotemPalette.Ink
-    val border = if (filled) null else BorderStroke(1.5.dp, TotemPalette.Hairline)
+    // Padrão do site: "+" azul preenchido com símbolo branco; "−" azul só contorno.
     Surface(
-        color = bg,
-        contentColor = fg,
+        color = if (filled) TotemPalette.Accent else Color.Transparent,
+        contentColor = if (filled) TotemPalette.Paper else TotemPalette.Accent,
+        border = if (filled) null else BorderStroke(2.dp, TotemPalette.Accent),
         shape = CircleShape,
-        border = border,
+        // R1: alvo de toque de 64 dp (antes 36 dp).
         modifier = Modifier
-            .size(36.dp)
+            .size(TotemTheme.dimens.touchTarget)
             .clip(CircleShape)
             .clickable(onClick = onClick),
     ) {
@@ -633,7 +682,7 @@ private fun StepperButton(
             Icon(
                 imageVector = icon,
                 contentDescription = description,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(28.dp),
             )
         }
     }
@@ -650,157 +699,42 @@ private fun roomIcon(name: String): androidx.compose.ui.graphics.vector.ImageVec
     }
 }
 
+/**
+ * R2: barra de total parcial (fixa acima do rodapé): quantidade de lugares selecionados e soma
+ * dos valores exibidos nos cards (mesmo cálculo: preço do cômodo + taxa de embarque). É parcial —
+ * seguro e eventuais ajustes do backend entram depois.
+ */
 @Composable
 private fun SelectedSection(
-    state: RoomUiState,
-    onSelectComodo: (Comodo) -> Unit,
-    onIncrement: (Long) -> Unit,
-    onDecrement: (Long) -> Unit,
-    onRemoveTipo: (Long) -> Unit,
+    trecho: Trecho,
+    selecionados: SelecaoState,
 ) {
-    val trecho = state.trecho ?: return
-    val tiposComodos = trecho.tiposComodos.associateBy { it.id }
-    Column(verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space8)) {
-        SectionTitle(stringRes(R.string.room_selected_title))
-        if (state.selecionados.isEmpty()) {
-            Text(
-                text = stringRes(R.string.room_selected_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        } else {
-            state.selecionados.porId.forEach { comodo ->
-                SelectedComodoRow(
-                    label = comodo.nomeComodo ?: comodo.nome
-                        ?: comodo.numeracao?.let { String.format(Locale.US, "%02d", it) }.orEmpty(),
-                    valor = formatMoney(trecho.precoDoComodo(comodo.valor, comodo.tipoComodidadeId) + trecho.taxaDeEmbarque),
-                    onRemove = { onSelectComodo(comodo) },
-                )
-            }
-            state.selecionados.porTipo.forEach { (tipoId, qtd) ->
-                val tipo = tiposComodos[tipoId] ?: return@forEach
-                SelectedTipoRow(
-                    nome = tipo.nome,
-                    quantidade = qtd,
-                    valorUnit = trecho.precoDoComodo(null, tipoId) + trecho.taxaDeEmbarque,
-                    onIncrement = { onIncrement(tipoId) },
-                    onDecrement = { onDecrement(tipoId) },
-                    onRemove = { onRemoveTipo(tipoId) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SelectedComodoRow(
-    label: String,
-    valor: String,
-    onRemove: () -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = LegendColors.Selected,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    val quantidade = selecionados.porId.size + selecionados.porTipo.values.sum()
+    val total = selecionados.porId.sumOf { trecho.precoDoComodo(it.valor, it.tipoComodidadeId) + trecho.taxaDeEmbarque } +
+        selecionados.porTipo.entries.sumOf { (tipoId, qtd) -> (trecho.precoDoComodo(null, tipoId) + trecho.taxaDeEmbarque) * qtd }
+    Surface(color = TotemPalette.AccentTint, modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = TotemTheme.dimens.space16, vertical = TotemTheme.dimens.space12),
+                .padding(horizontal = TotemTheme.dimens.space32, vertical = TotemTheme.dimens.space16),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = label,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = Color.White,
+                text = androidx.compose.ui.res.pluralStringResource(R.plurals.room_selected_count, quantidade, quantidade),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = TotemPalette.Ink,
             )
-            Text(
-                text = valor,
-                style = MaterialTheme.typography.titleSmall,
-                color = Color.White,
-            )
-            IconButton(onClick = onRemove) {
-                Icon(
-                    imageVector = Icons.Filled.Close,
-                    contentDescription = stringRes(R.string.room_remove),
-                    tint = Color.White,
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space8)) {
+                Text(
+                    text = stringRes(R.string.room_partial_total),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TotemPalette.Ink2,
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SelectedTipoRow(
-    nome: String,
-    quantidade: Int,
-    valorUnit: Double,
-    onIncrement: () -> Unit,
-    onDecrement: () -> Unit,
-    onRemove: () -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = LegendColors.Selected,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = TotemTheme.dimens.space16, vertical = TotemTheme.dimens.space12),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = nome,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = Color.White,
-                modifier = Modifier.weight(1f),
-            )
-            Surface(
-                shape = CircleShape,
-                color = Color.White,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                ) {
-                    IconButton(onClick = onDecrement, modifier = Modifier.size(36.dp)) {
-                        Icon(
-                            imageVector = Icons.Filled.Remove,
-                            contentDescription = stringRes(R.string.room_decrement),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    Text(
-                        text = quantidade.toString(),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                    )
-                    IconButton(onClick = onIncrement, modifier = Modifier.size(36.dp)) {
-                        Icon(
-                            imageVector = Icons.Filled.Add,
-                            contentDescription = stringRes(R.string.room_increment),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-            }
-            Text(
-                text = formatMoney(valorUnit * quantidade),
-                style = MaterialTheme.typography.titleSmall,
-                color = Color.White,
-                modifier = Modifier.padding(horizontal = TotemTheme.dimens.space8),
-            )
-            IconButton(onClick = onRemove) {
-                Icon(
-                    imageVector = Icons.Filled.Close,
-                    contentDescription = stringRes(R.string.room_remove),
-                    tint = Color.White,
+                Text(
+                    text = formatMoney(total),
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    color = TotemPalette.Accent,
                 )
             }
         }
@@ -842,7 +776,7 @@ private fun TransientErrorBanner(message: String, onDismiss: () -> Unit) {
 // selecionado = blue-500, indisponível/ocupado = gray-400. Célula vazia = gray-200.
 private object LegendColors {
     val Free = Color(0xFF22C55E) // green-500
-    val Selected = Color(0xFF3B82F6) // blue-500
+    val Selected = TotemPalette.Accent
     val Unavailable = Color(0xFF9CA3AF) // gray-400
     val Empty = Color(0xFFE5E7EB) // gray-200
 }
@@ -857,23 +791,25 @@ private fun formatMoney(value: Double): String {
     return "R$ $formatted"
 }
 
+/**
+ * Resumo da viagem (sem fundo, borda fina): header com a embarcação e, abaixo, saída à esquerda e chegada
+ * prevista à direita (data, horário e cidade), ligadas por uma linha tracejada com a duração no meio.
+ */
 @Composable
 private fun TripInfoBanner(trecho: Trecho) {
+    val saida = LocalDateTime.of(trecho.dataEmbarque, trecho.horario)
+    val chegada = saida.plusMinutes(trecho.tempoViagemMinutos.toLong())
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = TotemPalette.Paper,
         shape = RoundedCornerShape(TotemTheme.dimens.radiusLg),
-        border = BorderStroke(1.5.dp, TotemPalette.Hairline),
+        border = BorderStroke(1.dp, TotemPalette.Hairline),
     ) {
-        Column(
-            modifier = Modifier.padding(
-                horizontal = TotemTheme.dimens.space20,
-                vertical = TotemTheme.dimens.space16,
-            ),
-            verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space16),
-        ) {
+        Column {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = TotemTheme.dimens.space20, vertical = TotemTheme.dimens.space16),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space16),
             ) {
@@ -901,23 +837,28 @@ private fun TripInfoBanner(trecho: Trecho) {
                     )
                 }
             }
-            RouteRow(
-                origem = trecho.municipioOrigem.nome,
-                destino = trecho.municipioDestino.nome,
-            )
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space12),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = TotemTheme.dimens.space20, vertical = TotemTheme.dimens.space20),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space16),
             ) {
-                InfoPill(
-                    icon = Icons.Filled.CalendarToday,
-                    label = formatBannerDate(trecho.dataEmbarque),
+                TripEndpoint(
+                    label = stringRes(R.string.room_departure),
+                    moment = saida,
+                    cidade = trecho.municipioOrigem.nome,
+                    alignEnd = false,
+                )
+                DurationConnector(
+                    duration = formatDuration(trecho.tempoViagemMinutos),
                     modifier = Modifier.weight(1f),
                 )
-                InfoPill(
-                    icon = Icons.Filled.Schedule,
-                    label = formatBannerTime(trecho.horario),
-                    modifier = Modifier.weight(1f),
+                TripEndpoint(
+                    label = stringRes(R.string.room_arrival_expected),
+                    moment = chegada,
+                    cidade = trecho.municipioDestino.nome,
+                    alignEnd = true,
                 )
             }
         }
@@ -942,105 +883,111 @@ private fun VesselChip(embarcacao: String) {
     }
 }
 
+/** Uma ponta da viagem: rótulo, data, horário em destaque e cidade. */
 @Composable
-private fun RouteRow(origem: String, destino: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space12),
+private fun TripEndpoint(label: String, moment: LocalDateTime, cidade: String, alignEnd: Boolean) {
+    Column(
+        horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(
-            text = origem.uppercase(),
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 0.4.sp,
-            ),
-            color = TotemPalette.Ink,
-            modifier = Modifier.weight(1f),
-            textAlign = TextAlign.End,
-            maxLines = 1,
-        )
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-            contentDescription = null,
-            tint = TotemPalette.Accent,
-            modifier = Modifier.size(22.dp),
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = TotemPalette.InkMuted,
         )
         Text(
-            text = destino.uppercase(),
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 0.4.sp,
-            ),
+            text = moment.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")),
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
             color = TotemPalette.Ink,
-            modifier = Modifier.weight(1f),
-            textAlign = TextAlign.Start,
+        )
+        Text(
+            text = moment.format(DateTimeFormatter.ofPattern("HH'H'mm")),
+            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
+            color = TotemPalette.Ink,
+        )
+        Text(
+            text = cidade,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+            color = TotemPalette.Ink,
             maxLines = 1,
         )
     }
 }
 
+/** Linha tracejada da origem ao destino, com a duração da viagem numa pílula no meio. */
 @Composable
-private fun InfoPill(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        color = TotemPalette.AccentTint,
-        shape = RoundedCornerShape(TotemTheme.dimens.radiusPill),
-        modifier = modifier,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = TotemPalette.Accent,
-                modifier = Modifier.size(18.dp),
+private fun DurationConnector(duration: String, modifier: Modifier = Modifier) {
+    Box(modifier = modifier.height(40.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxWidth().height(2.dp)) {
+            drawLine(
+                color = TotemPalette.Neutral400,
+                start = Offset(0f, size.height / 2),
+                end = Offset(size.width, size.height / 2),
+                strokeWidth = size.height,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)),
             )
+        }
+        Surface(
+            // Fundo opaco pra esconder a linha atrás da pílula.
+            color = TotemPalette.Paper,
+            shape = RoundedCornerShape(TotemTheme.dimens.radiusPill),
+        ) {
             Text(
-                text = label,
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.2.sp,
-                ),
-                color = TotemPalette.Ink,
-                maxLines = 1,
+                text = duration,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = TotemPalette.Ink2,
             )
         }
     }
 }
 
-private fun vesselIcon(embarcacao: String): androidx.compose.ui.graphics.vector.ImageVector {
-    val lower = embarcacao.lowercase()
-    return when {
-        "lancha" in lower -> Icons.Filled.Sailing
-        "catamarã" in lower || "catamaran" in lower -> Icons.Filled.DirectionsBoatFilled
-        "navio" in lower -> Icons.Filled.Anchor
-        else -> Icons.Filled.DirectionsBoat
+// Mesmo formato do web (formatarTempoViagem): "48H00", "02H30".
+private fun formatDuration(minutes: Int): String = "%02dH%02d".format(minutes / 60, minutes % 60)
+
+private fun vesselIcon(embarcacao: String): androidx.compose.ui.graphics.vector.ImageVector =
+    when (EmbarcacaoCategoria.deNome(embarcacao)) {
+        EmbarcacaoCategoria.Lancha -> Icons.Filled.Sailing
+        EmbarcacaoCategoria.Catamara -> Icons.Filled.DirectionsBoatFilled
+        EmbarcacaoCategoria.Navio -> Icons.Filled.Anchor
+        EmbarcacaoCategoria.FerryBoat -> Icons.Filled.DirectionsBoat
     }
-}
 
-private fun vesselLabel(embarcacao: String): String {
-    val lower = embarcacao.lowercase()
-    return when {
-        "lancha" in lower -> "LANCHA"
-        "catamarã" in lower || "catamaran" in lower -> "CATAMARÃ"
-        "navio" in lower -> "NAVIO"
-        else -> "FERRYBOAT"
-    }
-}
-
-private fun formatBannerDate(date: LocalDate): String =
-    date.format(DateTimeFormatter.ofPattern("EEE, dd 'de' MMM", Locale.forLanguageTag("pt-BR")))
-        .replaceFirstChar { it.titlecase(Locale.forLanguageTag("pt-BR")) }
-
-private fun formatBannerTime(time: LocalTime): String =
-    time.format(DateTimeFormatter.ofPattern("HH:mm"))
+private fun vesselLabel(embarcacao: String): String = EmbarcacaoCategoria.deNome(embarcacao).rotulo
 
 @Composable
 private fun stringRes(id: Int): String = androidx.compose.ui.res.stringResource(id)
+
+/**
+ * Borda do card de cômodo no estilo CSS `border: side; border-top-width: top`: anel entre o
+ * contorno externo arredondado e um contorno interno recuado — no topo o recuo é maior, então a
+ * faixa grossa vai afinando ao contornar os cantos até virar a borda lateral.
+ */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCardBorder(
+    color: Color,
+    side: Float,
+    top: Float,
+    radius: Float,
+) {
+    val w = size.width
+    val h = size.height
+    val outer = RoundRect(0f, 0f, w, h, CornerRadius(radius, radius))
+    val topCorner = CornerRadius((radius - side).coerceAtLeast(0f), (radius - top).coerceAtLeast(0f))
+    val bottomCorner = CornerRadius((radius - side).coerceAtLeast(0f), (radius - side).coerceAtLeast(0f))
+    val inner = RoundRect(
+        left = side,
+        top = top,
+        right = w - side,
+        bottom = h - side,
+        topLeftCornerRadius = topCorner,
+        topRightCornerRadius = topCorner,
+        bottomRightCornerRadius = bottomCorner,
+        bottomLeftCornerRadius = bottomCorner,
+    )
+    val path = Path().apply {
+        fillType = PathFillType.EvenOdd
+        addRoundRect(outer)
+        addRoundRect(inner)
+    }
+    drawPath(path, color)
+}

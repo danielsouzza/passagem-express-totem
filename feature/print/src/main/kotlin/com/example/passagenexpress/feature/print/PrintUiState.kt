@@ -12,6 +12,12 @@ sealed interface PrintUiState {
     data object Done : PrintUiState
 
     /**
+     * Venda concluída, mas sem impressora conectada: não tenta imprimir e confirma o envio do
+     * bilhete ao telefone, com aviso de que a impressão não foi feita.
+     */
+    data object SemImpressora : PrintUiState
+
+    /**
      * Falha ao preparar ou imprimir. [current]/[total] indicam onde parou; ao tentar de
      * novo, retoma da passagem que faltou (não reimprime as anteriores).
      */

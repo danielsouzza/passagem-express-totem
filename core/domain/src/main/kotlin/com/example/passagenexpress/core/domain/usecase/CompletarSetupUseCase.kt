@@ -25,10 +25,18 @@ class CompletarSetupUseCase @Inject constructor(
         terminal: LocalOnibus? = null,
     ) {
         totemConfigRepository.setSubdomain(subdomain)
-        totemConfigRepository.setModalidades(modalidades)
+        // Ordem importa ao refazer o setup (setupComplete já true): cada gravação emite a config e
+        // o app troca entre Setup/Idle por `isOperacional`. Primeiro grava as origens novas, depois
+        // as modalidades e só então limpa o que sobrou — nenhum estado intermediário fica inválido.
         if (porto != null) totemConfigRepository.setPorto(porto)
-        totemConfigRepository.setEmbarcacao(embarcacaoId, embarcacaoNome)
-        totemConfigRepository.setTerminal(terminal?.slug.orEmpty(), terminal?.nome.orEmpty())
+        if (embarcacaoId != null) totemConfigRepository.setEmbarcacao(embarcacaoId, embarcacaoNome)
+        if (terminal != null) totemConfigRepository.setTerminal(terminal.slug, terminal.nome)
+        totemConfigRepository.setModalidades(modalidades)
+        // Sem porto (totem a bordo ou só ônibus) limpa o anterior: refazer o setup não pode deixar
+        // o porto/embarcação/terminal de uma configuração antiga filtrando as viagens.
+        if (porto == null) totemConfigRepository.clearPorto()
+        if (embarcacaoId == null) totemConfigRepository.setEmbarcacao(null, "")
+        if (terminal == null) totemConfigRepository.setTerminal("", "")
         if (printerVendorId != null && printerProductId != null) {
             totemConfigRepository.setPrinter(printerVendorId, printerProductId)
         }

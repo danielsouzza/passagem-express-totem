@@ -63,7 +63,7 @@ class CityViewModel @Inject constructor(
                 it.copy(destinos = MunicipiosState.Loaded(result.value))
             }
             is AppResult.Failure -> _uiState.update {
-                it.copy(destinos = MunicipiosState.Error(result.error.message ?: "Erro desconhecido"))
+                it.copy(destinos = MunicipiosState.Error(result.error.message ?: "Não foi possível carregar os destinos. Tente novamente."))
             }
         }
     }

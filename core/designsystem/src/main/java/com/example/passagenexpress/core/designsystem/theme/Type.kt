@@ -1,15 +1,37 @@
 package com.example.passagenexpress.core.designsystem.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import com.example.passagenexpress.core.designsystem.R
 import androidx.compose.ui.unit.sp
 
-// TODO: replace with Inter (body) + Anton (display) via downloadable fonts.
-private val BodyFamily = FontFamily.Default
-private val DisplayFamily = FontFamily.SansSerif
+// Nunito (SIL OFL 1.1), fonte variável empacotada no APK — o totem não depende de Google Play
+// Services/internet pra baixar fonte. Terminais arredondados combinam com os botões em pílula.
+@OptIn(ExperimentalTextApi::class)
+private fun nunito(weight: FontWeight) = Font(
+    resId = R.font.nunito,
+    weight = weight,
+    variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)),
+)
 
+private val Nunito = FontFamily(
+    nunito(FontWeight.Normal),
+    nunito(FontWeight.Medium),
+    nunito(FontWeight.SemiBold),
+    nunito(FontWeight.Bold),
+    nunito(FontWeight.ExtraBold),
+    nunito(FontWeight.Black),
+)
+
+private val BodyFamily = Nunito
+private val DisplayFamily = Nunito
+
+// Piso de 16 sp em todos os tokens (C10/P9): totem lido a ~60 cm, em pé.
 val TotemTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = DisplayFamily,
@@ -81,14 +103,14 @@ val TotemTypography = Typography(
     bodyMedium = TextStyle(
         fontFamily = BodyFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        lineHeight = 22.sp,
+        fontSize = 17.sp,
+        lineHeight = 24.sp,
     ),
     bodySmall = TextStyle(
         fontFamily = BodyFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
     ),
     labelLarge = TextStyle(
         fontFamily = BodyFamily,
@@ -100,15 +122,15 @@ val TotemTypography = Typography(
     labelMedium = TextStyle(
         fontFamily = BodyFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 1.5.sp,
+        fontSize = 16.sp,
+        lineHeight = 20.sp,
+        letterSpacing = 1.0.sp,
     ),
     labelSmall = TextStyle(
         fontFamily = BodyFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
-        letterSpacing = 1.5.sp,
+        fontSize = 16.sp,
+        lineHeight = 20.sp,
+        letterSpacing = 0.6.sp,
     ),
 )

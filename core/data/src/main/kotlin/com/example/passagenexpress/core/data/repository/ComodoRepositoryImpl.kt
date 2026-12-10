@@ -68,6 +68,8 @@ class ComodoRepositoryImpl @Inject constructor(
             formasPagamento = resp.formasPagamento.map {
                 FormaPagamento(id = it.id, codigo = it.codigo, nome = it.nome)
             },
+            seguro = resp.data.seguro?.toDomain(),
+            taxaServico = resp.data.taxaServico?.toDomain(),
         )
     }
 }

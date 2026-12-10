@@ -2,6 +2,7 @@ package com.example.passagenexpress.feature.settings
 
 import com.example.passagenexpress.core.domain.model.AppLanguage
 import com.example.passagenexpress.core.domain.model.Embarcacao
+import com.example.passagenexpress.core.domain.model.MetodoPagamento
 import com.example.passagenexpress.core.domain.model.Modalidade
 import com.example.passagenexpress.core.domain.model.onibus.LocalOnibus
 import com.example.passagenexpress.core.domain.model.onibus.Terminal
@@ -9,6 +10,7 @@ import com.example.passagenexpress.core.domain.model.PaperWidth
 import com.example.passagenexpress.core.domain.model.Porto
 import com.example.passagenexpress.core.domain.model.TotemConfig
 import com.example.passagenexpress.core.domain.printer.UsbPrinterDevice
+import com.example.passagenexpress.core.domain.validation.Subdominio
 
 data class SettingsUiState(
     val loading: Boolean = true,
@@ -32,6 +34,10 @@ data class SettingsUiState(
     val currentModalidades: Set<Modalidade> = setOf(Modalidade.Hidroviario),
     val currentTerminalSlug: String = "",
     val currentTerminalNome: String = "",
+    /** Meios efetivos por modalidade (já normalizados por `TotemConfig.metodosPagamento`). */
+    val currentMetodosPagamento: Map<Modalidade, Set<MetodoPagamento>> = MetodosPagamentoPadrao,
+    // Editor de meios de pagamento (um conjunto por modalidade).
+    val metodosPagamentoDraft: Map<Modalidade, Set<MetodoPagamento>> = MetodosPagamentoPadrao,
     // Editor de modalidades.
     val modalidadesDraft: Set<Modalidade> = setOf(Modalidade.Hidroviario),
     // Editor de terminal rodoviário (busca na API com ≥ 3 letras).
@@ -44,6 +50,8 @@ data class SettingsUiState(
     val savedNotice: SettingsField? = null,
     // Editor de subdomínio.
     val subdomainInput: String = "",
+    /** Salvando o subdomínio (vai à rede sincronizar o tema): trava o botão Salvar. */
+    val saving: Boolean = false,
     // Editor de porto.
     val portos: PortosState = PortosState.Idle,
     val portoSearchQuery: String = "",
@@ -85,7 +93,10 @@ data class SettingsUiState(
     val canSaveEmbarcacao: Boolean
         get() = selectedEmbarcacao != null || currentPortoNome.isNotEmpty() ||
             Modalidade.Hidroviario !in currentModalidades
-    val canSavePrinter: Boolean get() = selectedPrinter != null
+    /** Largura do papel salva mesmo sem impressora detectada; a impressora em si é opcional. */
+    val canSavePrinter: Boolean get() = true
+    val subdomainValido: Boolean get() = Subdominio.valido(subdomainInput)
+    val canSaveSubdomain: Boolean get() = subdomainValido && !saving
 
     /** Origem do barco já configurada (porto ou embarcação). */
     val hidroviarioConfigurado: Boolean get() = currentPortoNome.isNotEmpty() || currentEmbarcacaoId != null
@@ -100,6 +111,20 @@ data class SettingsUiState(
             (Modalidade.Rodoviario !in modalidadesDraft || currentTerminalSlug.isNotEmpty())
 
     val canSaveTerminal: Boolean get() = selectedTerminal != null
+
+    /** Pelo menos um meio de pagamento em cada modalidade editada. */
+    val canSaveMetodosPagamento: Boolean
+        get() = modalidadesPagamento.all { !metodosPagamentoDraft[it].isNullOrEmpty() }
+
+    /**
+     * Modalidades exibidas no editor de pagamento: as que o totem vende (na ordem do enum) e que
+     * têm mais de um meio pra escolher. Ônibus hoje só tem Pix, então fica de fora. Vazio = o
+     * totem só vende modalidades sem escolha, e a opção some das configurações.
+     */
+    val modalidadesPagamento: List<Modalidade>
+        get() = Modalidade.entries
+            .filter { it in currentModalidades.ifEmpty { Modalidade.entries.toSet() } }
+            .filter { MetodoPagamento.suportados(it).size > 1 }
     val canSavePin: Boolean get() = pinDraft.length >= TotemConfig.MinPinLength
 
     /** Rótulo da impressora configurada (VID/PID) ou vazio quando não definida. */
@@ -133,8 +158,12 @@ data class SettingsUiState(
         } ?: emptyList()
 }
 
+/** Padrão de meios de pagamento: cada modalidade com tudo o que o fluxo suporta. */
+val MetodosPagamentoPadrao: Map<Modalidade, Set<MetodoPagamento>> =
+    Modalidade.entries.associateWith { MetodoPagamento.suportados(it) }
+
 /** Seções editáveis nas configurações. */
-enum class SettingsField { Subdomain, Modalidades, Porto, Embarcacao, Terminal, OrigemVenda, Printer, Language, Pin }
+enum class SettingsField { Subdomain, Modalidades, MetodosPagamento, Porto, Embarcacao, Terminal, OrigemVenda, Printer, Language, Pin }
 
 /** Campos de texto que recebem entrada pelo teclado on-screen do totem. */
 enum class SettingsKeypadField { Subdomain, PortoSearch, EmbarcacaoSearch, TerminalSearch, Agente, OrigemQr }

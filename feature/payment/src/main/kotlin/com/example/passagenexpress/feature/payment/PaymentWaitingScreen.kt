@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.TimerOff
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +37,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +57,8 @@ import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import com.airbnb.lottie.compose.rememberLottieComposition
+import com.example.passagenexpress.core.designsystem.component.TotemCancelButton
+import com.example.passagenexpress.core.designsystem.component.TotemConfirmDialog
 import com.example.passagenexpress.core.designsystem.component.TotemPrimaryButton
 import com.example.passagenexpress.core.designsystem.component.TotemSecondaryButton
 import com.example.passagenexpress.core.designsystem.theme.TotemPalette
@@ -138,7 +143,7 @@ internal fun PaymentWaitingScreen(
                 if (isSuccess) {
                     AwaitTicketLabel()
                 } else {
-                    AmountBlock(totalMoney = totalMoney)
+                    AmountBlock(totalMoney = totalMoney, conferirNaMaquininha = mode == PaymentMethod.Card)
                 }
 
                 Spacer(Modifier.weight(1f))
@@ -176,6 +181,9 @@ private fun ActionButton(
         isSuccess -> Unit
         // Terminal retryable (Failed/Canceled/Timeout/Expired) — duas opções: tentar
         // novamente o mesmo método OU voltar pro seletor pra escolher outro.
+        // Preparando (gerando Pix / conferindo ou enviando à maquininha / cancelando): sem botão.
+        // Cancelar no meio da requisição deixava a resposta chegar depois e reabrir a cobrança.
+        phase is WaitingPhase.Preparing -> Unit
         phase is WaitingPhase.Terminal && phase.retryable -> Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space12),
@@ -186,7 +194,7 @@ private fun ActionButton(
                 modifier = Modifier.weight(1f),
             )
             TotemPrimaryButton(
-                text = stringRes(R.string.payment_waiting_retry),
+                text = phase.retryLabel ?: stringRes(R.string.payment_waiting_retry),
                 onClick = if (mode == PaymentMethod.Pix) onRetryPix else onRetryCard,
                 accent = true,
                 modifier = Modifier.weight(1f),
@@ -197,16 +205,35 @@ private fun ActionButton(
             onClick = onCancel,
             modifier = Modifier.fillMaxWidth(),
         )
-        else -> TotemSecondaryButton(
-            text = stringRes(R.string.payment_waiting_cancel),
-            onClick = onCancel,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        // "Cancelar pagamento" (vermelho, ✕) pede confirmação (C2/G3): quem já pagou não deve
+        // sair da tela antes da confirmação.
+        else -> {
+            var confirmar by remember { mutableStateOf(false) }
+            TotemCancelButton(
+                text = stringRes(R.string.payment_waiting_cancel),
+                onClick = { confirmar = true },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (confirmar) {
+                TotemConfirmDialog(
+                    title = stringRes(R.string.payment_cancel_confirm_title),
+                    message = stringRes(R.string.payment_cancel_confirm_message),
+                    primaryLabel = stringRes(R.string.payment_cancel_confirm_keep),
+                    onPrimary = { confirmar = false },
+                    dangerLabel = stringRes(R.string.payment_waiting_cancel),
+                    onDanger = {
+                        confirmar = false
+                        onCancel()
+                    },
+                )
+            }
+        }
     }
 }
 
 private sealed interface WaitingPhase {
-    data object Preparing : WaitingPhase
+    /** Carregando; [label] substitui o subtítulo padrão do método. */
+    data class Preparing(val label: String? = null) : WaitingPhase
     data class Active(val secondsRemaining: Int, val showsTimer: Boolean) : WaitingPhase
     data object Processing : WaitingPhase
     data class Terminal(
@@ -215,13 +242,17 @@ private sealed interface WaitingPhase {
         val title: String,
         val retryable: Boolean,
         val isSuccess: Boolean = false,
+        /** Instrução abaixo do título (ex.: como cancelar na maquininha). */
+        val message: String? = null,
+        /** Rótulo do botão principal no lugar de "Tentar novamente". */
+        val retryLabel: String? = null,
     ) : WaitingPhase
 }
 
 @Composable
 private fun resolveWaitingPhase(state: PaymentUiState): WaitingPhase = when (state.selectedMethod) {
     PaymentMethod.Pix -> when (state.pixStage) {
-        PixStage.Generating -> WaitingPhase.Preparing
+        PixStage.Generating -> WaitingPhase.Preparing()
         PixStage.Active -> if (state.paymentStatus == PaymentStatus.Approved) {
             WaitingPhase.Terminal(
                 icon = Icons.Filled.CheckCircle,
@@ -245,10 +276,28 @@ private fun resolveWaitingPhase(state: PaymentUiState): WaitingPhase = when (sta
             title = state.pixStage.message,
             retryable = true,
         )
-        PixStage.Idle -> WaitingPhase.Preparing
+        PixStage.Idle -> WaitingPhase.Preparing()
     }
     PaymentMethod.Card -> when (val s = state.card.stage) {
-        CardStage.Creating -> WaitingPhase.Preparing
+        CardStage.Checking -> WaitingPhase.Preparing(stringRes(R.string.payment_card_checking_terminal))
+        CardStage.Creating -> WaitingPhase.Preparing()
+        CardStage.Canceling -> WaitingPhase.Preparing(stringRes(R.string.payment_card_canceling))
+        CardStage.TerminalBusy -> WaitingPhase.Terminal(
+            icon = Icons.Filled.WarningAmber,
+            tint = TotemPalette.Warning,
+            title = stringRes(R.string.payment_card_terminal_busy_title),
+            message = stringRes(R.string.payment_card_terminal_busy_message),
+            retryable = true,
+            retryLabel = stringRes(R.string.payment_card_terminal_busy_retry),
+        )
+        CardStage.CancelUnconfirmed -> WaitingPhase.Terminal(
+            icon = Icons.Filled.WarningAmber,
+            tint = TotemPalette.Warning,
+            title = stringRes(R.string.payment_card_cancel_on_terminal_title),
+            message = stringRes(R.string.payment_card_cancel_on_terminal_message),
+            retryable = true,
+            retryLabel = stringRes(R.string.payment_card_cancel_on_terminal_done),
+        )
         CardStage.Waiting -> WaitingPhase.Active(state.card.secondsRemaining, showsTimer = true)
         CardStage.Processing -> WaitingPhase.Processing
         CardStage.Success -> WaitingPhase.Terminal(
@@ -276,7 +325,7 @@ private fun resolveWaitingPhase(state: PaymentUiState): WaitingPhase = when (sta
             title = stringRes(R.string.payment_card_timeout),
             retryable = true,
         )
-        CardStage.Idle -> WaitingPhase.Preparing
+        CardStage.Idle -> WaitingPhase.Preparing()
     }
 }
 
@@ -326,7 +375,7 @@ private fun CenterContent(
     ) {
         when (phase) {
             is WaitingPhase.Terminal -> TerminalCenter(phase)
-            WaitingPhase.Preparing -> PreparingCenter()
+            is WaitingPhase.Preparing -> PreparingCenter()
             WaitingPhase.Processing -> ProcessingCenter()
             is WaitingPhase.Active -> when (mode) {
                 PaymentMethod.Pix -> PixCenter(content = pixCopiaCola.orEmpty())
@@ -391,6 +440,7 @@ private fun TerminalCenter(phase: WaitingPhase.Terminal) {
     val bg = when (phase.tint) {
         TotemPalette.Success -> TotemPalette.SuccessLight
         TotemPalette.Error -> TotemPalette.ErrorLight
+        TotemPalette.Warning -> TotemPalette.WarningLight
         else -> TotemPalette.PaperWarm
     }
     Column(
@@ -423,6 +473,14 @@ private fun TerminalCenter(phase: WaitingPhase.Terminal) {
             color = if (phase.isSuccess) TotemPalette.Accent else TotemPalette.Ink,
             textAlign = TextAlign.Center,
         )
+        if (phase.message != null) {
+            Text(
+                text = phase.message,
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium),
+                color = TotemPalette.Ink2,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
@@ -491,6 +549,7 @@ private fun SubtitleText(text: String?) {
 @Composable
 private fun waitingSubtitle(mode: PaymentMethod, phase: WaitingPhase): String? = when {
     phase is WaitingPhase.Terminal -> null
+    phase is WaitingPhase.Preparing && phase.label != null -> phase.label
     mode == PaymentMethod.Pix && phase is WaitingPhase.Preparing ->
         stringRes(R.string.payment_waiting_pix_generating_title)
     mode == PaymentMethod.Pix -> stringRes(R.string.payment_waiting_pix_subtitle)
@@ -502,13 +561,15 @@ private fun waitingSubtitle(mode: PaymentMethod, phase: WaitingPhase): String? =
 }
 
 @Composable
-private fun AmountBlock(totalMoney: String) {
+private fun AmountBlock(totalMoney: String, conferirNaMaquininha: Boolean = false) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space4),
     ) {
         Text(
-            text = stringRes(R.string.payment_waiting_amount).uppercase(),
+            text = stringRes(
+                if (conferirNaMaquininha) R.string.payment_waiting_card_check_amount else R.string.payment_waiting_amount,
+            ).uppercase(),
             style = MaterialTheme.typography.labelLarge.copy(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.8.sp,
@@ -660,6 +721,7 @@ private fun AmbientBlob(modifier: Modifier, color: Color) {
 private fun cardErrorFor(message: String): String = when (message) {
     PaymentViewModel.CARD_ERROR_GENERIC -> stringRes(R.string.payment_card_failed)
     PaymentViewModel.CARD_PAYMENT_DENIED -> stringRes(R.string.payment_card_denied)
+    PaymentViewModel.CARD_TERMINAL_UNAVAILABLE -> stringRes(R.string.payment_card_terminal_unavailable)
     // Demais casos carregam a mensagem real do backend (ex.: "Pedido já foi pago.",
     // "Agência sem credenciais Point configuradas.").
     else -> message

@@ -22,6 +22,18 @@ fun String?.parseMoney(): Double {
 }
 
 /**
+ * Valor numérico que pode vir como número JSON (`123.45`, lido como String pelo modo lenient) ou
+ * texto em formato BR (`"1.234,56"`, `"R$ 10,00"`). Diferente de [parseMoney], não descarta o
+ * ponto decimal de um número JSON: só trata `.` como milhar quando há vírgula decimal.
+ */
+fun String?.parseDecimal(): Double {
+    if (isNullOrBlank()) return 0.0
+    val s = trim().removePrefix("R$").replace(" ", "")
+    val normalizado = if (',' in s) s.replace(".", "").replace(",", ".") else s
+    return normalizado.toDoubleOrNull() ?: 0.0
+}
+
+/**
  * Backend may send:
  *  - "yyyy-MM-dd"
  *  - "yyyy-MM-dd HH:mm[:ss]"        (Laravel toDateTimeString)

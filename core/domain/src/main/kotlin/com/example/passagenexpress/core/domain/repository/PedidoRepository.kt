@@ -15,6 +15,8 @@ interface PedidoRepository {
     /** Passagens do pedido pago (extraídas da resposta de status). */
     suspend fun obterPassagens(pedidoId: Long): AppResult<List<PassagemPedido>>
     suspend fun obterBilheteMapeado(passageiroViagemId: Long): AppResult<BilheteMapeado>
+    /** Cancela pedido não pago (reservas, assentos e order do Mercado Pago junto). */
+    suspend fun cancelarPedido(pedidoId: Long): AppResult<Unit>
 }
 
 data class NovoPedido(

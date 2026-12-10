@@ -61,11 +61,24 @@ data class AssentoBloqueado(
     val valor: Double,
 )
 
-/** Regra de preço exibido do site (`src/utils/precoOnibus.js`): base + 13% de conveniência. */
+/**
+ * Regra de preço exibido do site (`src/utils/precoOnibus.js`): base + taxa de conveniência.
+ * A taxa oficial vem do backend em `api/empresa/tema` (`taxa_conveniencia_onibus`, em %);
+ * [TAXA_PADRAO] só vale enquanto o tema não chega ou se o backend não mandar o campo.
+ * Taxas aqui são em fração (0.13 = 13%).
+ */
 object PrecoOnibus {
-    const val TAXA_CONVENIENCIA = 0.13
+    const val TAXA_PADRAO = 0.13
 
-    fun comTaxa(base: Double): Double = arredondar(base * (1 + TAXA_CONVENIENCIA))
+    /** Valor da passagem com a taxa: arredondado em centavos, igual ao site (base + base × taxa). */
+    fun comTaxa(base: Double, taxa: Double = TAXA_PADRAO): Double {
+        val b = arredondar(base)
+        return arredondar(b + arredondar(b * taxa))
+    }
+
+    /** Converte o percentual do tema (13.0) em fração (0.13); inválido/ausente = null. */
+    fun taxaDePercentual(percentual: Double?): Double? =
+        percentual?.takeIf { it.isFinite() && it >= 0.0 && it <= 100.0 }?.div(100.0)
 
     fun arredondar(valor: Double): Double = (valor * 100).roundToLong() / 100.0
 }

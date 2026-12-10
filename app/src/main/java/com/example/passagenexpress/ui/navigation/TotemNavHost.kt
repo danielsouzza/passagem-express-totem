@@ -12,6 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.NavHostController
@@ -124,12 +125,12 @@ fun TotemNavHost(
             )
             busGraph(
                 navController = navController,
-                onExit = { navController.popBackStack() },
+                onExit = { navController.voltarSeguro() },
                 onFinished = voltarAoIdle,
             )
             settingsScreen(
                 onBack = {
-                    navController.popBackStack(IDLE_ROUTE, inclusive = false)
+                    if (navController.telaAtualPronta()) navController.popBackStack(IDLE_ROUTE, inclusive = false)
                 },
             )
             tripScreen(
@@ -139,7 +140,7 @@ fun TotemNavHost(
                     }
                 },
                 onBack = {
-                    navController.popBackStack()
+                    navController.voltarSeguro()
                 },
             )
             roomScreen(
@@ -149,7 +150,7 @@ fun TotemNavHost(
                     }
                 },
                 onBack = {
-                    navController.popBackStack()
+                    navController.voltarSeguro()
                 },
             )
             passengerScreen(
@@ -162,7 +163,7 @@ fun TotemNavHost(
                     }
                 },
                 onBack = {
-                    navController.popBackStack()
+                    navController.voltarSeguro()
                 },
             )
             paymentScreen(
@@ -181,7 +182,7 @@ fun TotemNavHost(
                     }
                 },
                 onBack = {
-                    navController.popBackStack()
+                    navController.voltarSeguro()
                 },
                 // Pix expirado (G2): volta ao Idle limpando a compra.
                 onExpiredExit = voltarAoIdle,
@@ -246,3 +247,15 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.totemPopExit(): Ex
         fadeOut(tween(TotemMotionTokens.DurationFast + 20, easing = TotemMotionTokens.EaseIn))
     }
 
+
+/**
+ * A tela do topo já terminou de entrar (RESUMED). Durante a animação de troca, a tela que está
+ * saindo ainda recebe toque; sem essa checagem, vários toques rápidos em "Voltar" faziam um
+ * popBackStack por toque, tirando até o Início da pilha e deixando o NavHost em branco.
+ */
+internal fun NavController.telaAtualPronta(): Boolean =
+    currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED
+
+/** Voltar protegido contra toque repetido: só volta com a tela pronta e se houver tela anterior. */
+internal fun NavController.voltarSeguro(): Boolean =
+    telaAtualPronta() && previousBackStackEntry != null && popBackStack()

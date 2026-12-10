@@ -3,8 +3,10 @@ package com.example.passagenexpress.feature.bus.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -85,7 +87,7 @@ fun NavGraphBuilder.busGraph(
             val sentido = entry.sentido()
             BusTripsScreen(
                 onTripSelected = { navController.navigate(seatsRoute(sentido)) { launchSingleTop = true } },
-                onBack = { navController.popBackStack() },
+                onBack = { navController.voltarSeguro() },
             )
         }
         composable(
@@ -104,14 +106,14 @@ fun NavGraphBuilder.busGraph(
                     }
                     navController.navigate(proxima) { launchSingleTop = true }
                 },
-                onBack = { navController.popBackStack() },
+                onBack = { navController.voltarSeguro() },
             )
         }
         composable(PASSENGERS_ROUTE) { entry ->
             flowViewModel(navController, entry)
             BusPassengersScreen(
                 onDone = { navController.navigate(PAYMENT_ROUTE) { launchSingleTop = true } },
-                onBack = { navController.popBackStack() },
+                onBack = { navController.voltarSeguro() },
             )
         }
         composable(PAYMENT_ROUTE) { entry ->
@@ -132,7 +134,7 @@ fun NavGraphBuilder.busGraph(
                         launchSingleTop = true
                     }
                 },
-                onBack = { navController.popBackStack() },
+                onBack = { navController.voltarSeguro() },
             )
         }
         composable(
@@ -148,3 +150,15 @@ fun NavGraphBuilder.busGraph(
 private fun NavBackStackEntry.sentido(): Sentido =
     arguments?.getString(BusSeatsViewModel.ARG_SENTIDO)
         ?.let { runCatching { Sentido.valueOf(it) }.getOrNull() } ?: Sentido.Ida
+
+/**
+ * A tela do topo já terminou de entrar (RESUMED). Durante a animação de troca, a tela que está
+ * saindo ainda recebe toque; sem essa checagem, vários toques rápidos em "Voltar" faziam um
+ * popBackStack por toque, tirando até o Início da pilha e deixando o NavHost em branco.
+ */
+internal fun NavController.telaAtualPronta(): Boolean =
+    currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED
+
+/** Voltar protegido contra toque repetido: só volta com a tela pronta e se houver tela anterior. */
+internal fun NavController.voltarSeguro(): Boolean =
+    telaAtualPronta() && previousBackStackEntry != null && popBackStack()

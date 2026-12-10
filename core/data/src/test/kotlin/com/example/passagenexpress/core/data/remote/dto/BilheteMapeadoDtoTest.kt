@@ -137,4 +137,41 @@ class BilheteMapeadoDtoTest {
         assertTrue(linhas.getValue("tarifa").obrigatoria)
         assertTrue(!linhas.getValue("taxaAdicional").obrigatoria)
     }
+
+    @Test
+    fun `onibus - itens com mapa e pendente`() {
+        val body = """
+            [
+              {"item_id": 134, "pronto": true, "mapa": {
+                "tipo": "onibus",
+                "trecho": {"portoOrigem": "Boa Vista, RR", "portoDestino": "Manaus, AM"},
+                "onibus": {"prefixo": "AMRR0028005", "plataforma": "", "classe": "SEMILEITO"},
+                "comodo": "Poltrona 18",
+                "valores": {"tarifa": "292,08", "taxaEmbarque": "7,92", "valorTotal": "300,00", "desconto": "58,00", "valorAPagar": "242,00"},
+                "formasPagamento": {"Pagamento": "242,00"},
+                "convenio": "TIPO DE DESCONTO: Tarifa promocional",
+                "retorno": {"consulta": "Consulte...", "chave_acesso": "14261134805903000161631060000268061000268072"},
+                "qrcode": "https://dfe-portal.svrs.rs.gov.br/bpe/qrCode?chBPe=1426&tpAmb=1",
+                "qrcodeEmbarque": "1426113480590300016163106"
+              }},
+              {"item_id": 135, "pronto": false, "mapa": null}
+            ]
+        """.trimIndent()
+        val itens = json.decodeFromString(
+            kotlinx.serialization.builtins.ListSerializer(BilheteOnibusItemDto.serializer()),
+            body,
+        ).map { it.toDomain() }
+        assertEquals(2, itens.size)
+        assertNotNull(itens[0].bilhete)
+        val b = itens[0].bilhete!!
+        assertTrue(itens[0].pronto)
+        assertTrue(b.ehOnibus)
+        assertEquals("Manaus, AM", b.trecho.portoDestino)
+        assertEquals("AMRR0028005", b.onibus?.prefixo)
+        assertEquals("14261134805903000161631060000268061000268072", b.retorno.chaveAcesso)
+        assertEquals("1426113480590300016163106", b.qrcodeEmbarque)
+        assertEquals("242,00", b.valores.valorAPagar)
+        assertTrue(!itens[1].pronto)
+        assertNull(itens[1].bilhete)
+    }
 }

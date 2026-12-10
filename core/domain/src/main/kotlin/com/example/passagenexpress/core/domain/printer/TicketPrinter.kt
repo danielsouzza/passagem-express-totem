@@ -2,6 +2,7 @@ package com.example.passagenexpress.core.domain.printer
 
 import com.example.passagenexpress.core.common.result.AppResult
 import com.example.passagenexpress.core.domain.model.BilheteMapeado
+import com.example.passagenexpress.core.domain.model.ComprovantePendencia
 
 /**
  * Abstração da impressora térmica USB. A implementação (`:core:printer`) monta os bytes
@@ -27,6 +28,12 @@ interface TicketPrinter {
      * cada página é renderizada, cortada nas margens brancas e rasterizada na largura da bobina.
      */
     suspend fun printPdf(pdf: ByteArray): AppResult<Unit>
+
+    /**
+     * Imprime o comprovante de atendimento pendente (maquininha falhou e o pagamento ficou
+     * indefinido): código do pedido + orientação de ir à agência ao lado.
+     */
+    suspend fun printComprovantePendencia(comprovante: ComprovantePendencia): AppResult<Unit>
 
     /** Imprime um ticket de teste curto (botão "Testar impressão" no setup). */
     suspend fun testPrint(): AppResult<Unit>

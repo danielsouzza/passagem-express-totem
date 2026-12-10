@@ -106,5 +106,12 @@
     <string name="payment_card_cancel_on_terminal_title">Cancel on the card reader</string>
     <string name="payment_card_cancel_on_terminal_message">The charge may still be on the card reader\'s screen. Cancel it on the reader itself: tap Cancel or X. If you have already paid, please wait: your ticket will come out on this screen.</string>
     <string name="payment_card_cancel_on_terminal_done">I canceled on the reader</string>
+    <!-- Pending service: the card reader failed and the payment status is unknown. -->
+    <string name="payment_card_pending_title">We could not confirm your payment</string>
+    <string name="payment_card_pending_message_printed">Take the printed receipt and go to the agency next door to complete your purchase. Do not pay again at the kiosk.</string>
+    <string name="payment_card_pending_message_printing">Wait for the receipt and go to the agency next door to complete your purchase. Do not pay again at the kiosk.</string>
+    <string name="payment_card_pending_message_no_receipt">Write down the order number and go to the agency next door to complete your purchase. Do not pay again at the kiosk.</string>
+    <string name="payment_card_pending_order">Order no. %1$s</string>
+    <string name="payment_card_pending_done">Done</string>
     <string name="payment_card_terminal_unavailable">We could not send the charge to the card reader. Check that it is on and has no other charge on screen and try again.</string>
 </resources>

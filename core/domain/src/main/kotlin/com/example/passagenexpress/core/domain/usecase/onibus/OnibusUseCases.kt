@@ -1,6 +1,7 @@
 package com.example.passagenexpress.core.domain.usecase.onibus
 
 import com.example.passagenexpress.core.common.result.AppResult
+import com.example.passagenexpress.core.domain.model.BilheteOnibusItem
 import com.example.passagenexpress.core.domain.model.onibus.AssentoBloqueado
 import com.example.passagenexpress.core.domain.model.onibus.AssentoOnibus
 import com.example.passagenexpress.core.domain.model.onibus.NovoPedidoOnibus
@@ -46,6 +47,10 @@ class GerarPixOnibusUseCase @Inject constructor(private val repo: OnibusReposito
 
 class ObterStatusPedidoOnibusUseCase @Inject constructor(private val repo: OnibusRepository) {
     suspend operator fun invoke(pedidoId: Long): AppResult<StatusPedidoOnibus> = repo.obterStatus(pedidoId)
+}
+
+class ObterBilhetesOnibusUseCase @Inject constructor(private val repo: OnibusRepository) {
+    suspend operator fun invoke(pedidoId: Long): AppResult<List<BilheteOnibusItem>> = repo.obterBilhetesMapeados(pedidoId)
 }
 
 class ObterBoardingPassUseCase @Inject constructor(private val repo: OnibusRepository) {

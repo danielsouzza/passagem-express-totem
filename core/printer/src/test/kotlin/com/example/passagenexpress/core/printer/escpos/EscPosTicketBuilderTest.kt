@@ -154,4 +154,68 @@ class EscPosTicketBuilderTest {
         assertEquals(1, Regex(Regex.escape("\u001DV\u0000")).findAll(t).count())
         assertFalse("VOUCHER" in t)
     }
+
+    @Test
+    fun `onibus - layout do DABPE com dois QR e chave agrupada`() {
+        val bilhete = bilhete(listOf(BilheteLinhaValor("tarifa", "7,80"), BilheteLinhaValor("taxaEmbarque", "0,00")))
+            .copy(
+                tipo = "onibus",
+                trecho = BilheteTrecho("SUZANO (SP)", "", "", portoDestino = "MOGI DAS CRUZES (SP)"),
+                comodo = "Poltrona 32",
+                onibus = com.example.passagenexpress.core.domain.model.BilheteOnibusInfo(prefixo = "9541A-2"),
+                retorno = com.example.passagenexpress.core.domain.model.BilheteRetorno(
+                    consulta = "Consulte pela Chave de Acesso",
+                    chaveAcesso = "35261161084018000103634310526623511226262333",
+                ),
+                qrcode = "https://dfe-portal.svrs.rs.gov.br/bpe/qrCode?chBPe=3526&tpAmb=1",
+                qrcodeEmbarque = "35261161084018000103634310526623511226262333000052662351",
+                observacoes = listOf("Protocolo de autorizacao: 135260339014221"),
+            )
+        val bytes = EscPosTicketBuilder.build(bilhete, paper = PaperWidth.MM58)
+        val t = texto(bytes)
+        listOf(
+            "Check-in", "Origem: SUZANO (SP)", "Destino: MOGI DAS CRUZES (SP)", "Poltrona 32",
+            "Plataforma: --", "Prefixo: 9541A-2", "3526 1161", "Protocolo de autorizacao",
+        ).forEach { assertTrue("faltou '$it' no bilhete", it in t) }
+        assertFalse("Porto:" in t)
+        // Dois rasters GS v 0 (QR de embarque + QR do BP-e).
+        val gsv0 = (0 until bytes.size - 3).count {
+            bytes[it] == 0x1D.toByte() && bytes[it + 1] == 0x76.toByte() && bytes[it + 2] == 0x30.toByte()
+        }
+        assertEquals(2, gsv0)
+    }
+
+    @Test
+    fun `qr raster - quadrado e cabe na largura`() {
+        val r = assertNotNullRaster(QrRaster.toRaster("https://exemplo.com/abc", 256))
+        val bytesPorLinha = (r[4].toInt() and 0xFF) or ((r[5].toInt() and 0xFF) shl 8)
+        val altura = (r[6].toInt() and 0xFF) or ((r[7].toInt() and 0xFF) shl 8)
+        assertTrue(altura in 1..256)
+        assertEquals((altura + 7) / 8, bytesPorLinha)
+        assertEquals(8 + bytesPorLinha * altura, r.size)
+    }
+
+    private fun assertNotNullRaster(r: ByteArray?): ByteArray {
+        assertTrue(r != null)
+        return r!!
+    }
+
+    @Test
+    fun `comprovante de atendimento pendente - codigo, data, orientacao e corte, so ASCII`() {
+        val bytes = EscPosTicketBuilder.buildComprovantePendencia(
+            com.example.passagenexpress.core.domain.model.ComprovantePendencia(
+                codigoPedido = "814073",
+                emitidoEm = java.time.LocalDateTime.of(2026, 12, 10, 14, 32),
+            ),
+            paper = PaperWidth.MM58,
+        )
+        val t = texto(bytes)
+        listOf("ATENDIMENTO PENDENTE", "Pedido", "814073", "10/12/2026 14:32", "agencia ao lado", "finalizar o atendimento")
+            .forEach { assertTrue("faltou '$it' no comprovante", it in t) }
+        // Corte total no fim (GS V 0).
+        val n = bytes.size
+        assertEquals(listOf(0x1D, 0x56, 0x00), listOf(bytes[n - 3], bytes[n - 2], bytes[n - 1]).map { it.toInt() and 0xFF })
+        // Texto 100% ASCII (a impressora trava com acentos): nenhum byte >= 0x80.
+        assertFalse(bytes.any { (it.toInt() and 0xFF) >= 0x80 })
+    }
 }

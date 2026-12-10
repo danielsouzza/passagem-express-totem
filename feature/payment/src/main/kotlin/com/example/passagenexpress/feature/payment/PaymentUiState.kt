@@ -137,6 +137,18 @@ sealed interface CardStage {
      * cancelar na própria maquininha. Segue consultando o status — se for pago, vira [Success].
      */
     data object CancelUnconfirmed : CardStage
+
+    /**
+     * A maquininha falhou (sem comunicação, sem resposta a tempo, status indefinido ou presa em
+     * outra cobrança): o totem não sabe se o pagamento passou. Imprime o comprovante com o código
+     * do pedido e orienta o cliente a ir à agência ao lado. O pedido **não** é cancelado ao voltar
+     * ao início (ver `PedidosEmAberto.reterParaAtendimento`). Segue observando o status: se for
+     * pago, vira [Success] e o bilhete sai normalmente.
+     */
+    data class AtendimentoPendente(val comprovante: ComprovanteStatus = ComprovanteStatus.Imprimindo) : CardStage
 }
+
+/** Impressão do comprovante de atendimento pendente. */
+enum class ComprovanteStatus { Imprimindo, Impresso, NaoImpresso }
 
 data class PaymentApproved(val pedidoId: Long)

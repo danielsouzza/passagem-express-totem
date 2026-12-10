@@ -27,6 +27,7 @@ dependencies {
     implementation(project(":core:domain"))
 
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.zxing.core)
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

@@ -5,6 +5,9 @@ import com.example.passagenexpress.core.domain.model.BilheteEmbarcacao
 import com.example.passagenexpress.core.domain.model.BilheteEmbarque
 import com.example.passagenexpress.core.domain.model.BilheteEmpresa
 import com.example.passagenexpress.core.domain.model.BilheteMapeado
+import com.example.passagenexpress.core.domain.model.BilheteOnibusInfo
+import com.example.passagenexpress.core.domain.model.BilheteOnibusItem
+import com.example.passagenexpress.core.domain.model.BilheteRetorno
 import com.example.passagenexpress.core.domain.model.BilheteTrecho
 import com.example.passagenexpress.core.domain.model.BilheteLinhaValor
 import com.example.passagenexpress.core.domain.model.BilheteValores
@@ -50,8 +53,49 @@ data class BilheteMapeadoDto(
     val observacoes: List<String> = emptyList(),
     val pdf417: String? = null,
     val homologacao: String? = null,
-    /** Presente só nos itens que não são o bilhete (ex.: `"voucher"`). O bilhete não tem `tipo`. */
+    /**
+     * Barco: presente só nos itens que não são o bilhete (ex.: `"voucher"`); o bilhete não tem `tipo`.
+     * Ônibus: sempre `"onibus"`.
+     */
     val tipo: String? = null,
+    // --- Só no bilhete de ônibus (`api/onibus/pedidos/{id}/bilhete-mapeado`) ---
+    val comprador: String? = null,
+    val convenio: String? = null,
+    val retorno: BilheteRetornoDto? = null,
+    val qrcode: String? = null,
+    val qrcodeEmbarque: String? = null,
+    val onibus: BilheteOnibusInfoDto? = null,
+)
+
+@Serializable
+data class BilheteRetornoDto(
+    val consulta: String? = null,
+    @SerialName("chave_acesso") val chaveAcesso: String? = null,
+    val ambiente: String? = null,
+    val contingencia: String? = null,
+)
+
+@Serializable
+data class BilheteOnibusInfoDto(
+    val prefixo: String? = null,
+    val plataforma: String? = null,
+    val linha: String? = null,
+    val classe: String? = null,
+    val tipoServico: String? = null,
+)
+
+/** Item de `GET api/onibus/pedidos/{id}/bilhete-mapeado` (um por poltrona/trecho). */
+@Serializable
+data class BilheteOnibusItemDto(
+    @SerialName("item_id") val itemId: Long,
+    val pronto: Boolean = false,
+    val mapa: BilheteMapeadoDto? = null,
+)
+
+fun BilheteOnibusItemDto.toDomain(): BilheteOnibusItem = BilheteOnibusItem(
+    itemId = itemId,
+    pronto = pronto && mapa != null,
+    bilhete = mapa?.toDomain(),
 )
 
 /** Item `{"tipo": "voucher", ...}` da resposta de `bilhete-mapeado` (voucher de parceiro). */
@@ -92,6 +136,7 @@ data class BilheteEmbarcacaoDto(val nome: String? = null)
 @Serializable
 data class BilheteTrechoDto(
     val portoOrigem: String? = null,
+    val portoDestino: String? = null,
     val municipioOrigem: String? = null,
     val municipioDestino: String? = null,
 )
@@ -131,6 +176,7 @@ fun BilheteMapeadoDto.toDomain(): BilheteMapeado = BilheteMapeado(
         portoOrigem = trecho?.portoOrigem.orEmpty(),
         municipioOrigem = trecho?.municipioOrigem.orEmpty(),
         municipioDestino = trecho?.municipioDestino.orEmpty(),
+        portoDestino = trecho?.portoDestino.orEmpty(),
     ),
     viagem = BilheteViagem(
         linha = viagem?.linha.orEmpty(),
@@ -153,6 +199,26 @@ fun BilheteMapeadoDto.toDomain(): BilheteMapeado = BilheteMapeado(
     observacoes = observacoes,
     pdf417 = pdf417?.takeIf { it.isNotBlank() },
     homologacao = homologacao.orEmpty(),
+    tipo = tipo.orEmpty(),
+    comprador = comprador.orEmpty(),
+    convenio = convenio.orEmpty(),
+    retorno = BilheteRetorno(
+        consulta = retorno?.consulta.orEmpty(),
+        chaveAcesso = retorno?.chaveAcesso.orEmpty(),
+        ambiente = retorno?.ambiente.orEmpty(),
+        contingencia = retorno?.contingencia.orEmpty(),
+    ),
+    qrcode = qrcode.orEmpty(),
+    qrcodeEmbarque = qrcodeEmbarque.orEmpty(),
+    onibus = onibus?.let {
+        BilheteOnibusInfo(
+            prefixo = it.prefixo.orEmpty(),
+            plataforma = it.plataforma.orEmpty(),
+            linha = it.linha.orEmpty(),
+            classe = it.classe.orEmpty(),
+            tipoServico = it.tipoServico.orEmpty(),
+        )
+    },
 )
 
 fun BilheteVoucherDto.toDomain(): BilheteVoucher = BilheteVoucher(

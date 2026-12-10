@@ -1,5 +1,6 @@
 package com.example.passagenexpress.feature.payment
 
+import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -18,6 +19,8 @@ import com.example.passagenexpress.core.domain.usecase.CancelarPointTapOrderUseC
 import com.example.passagenexpress.core.domain.usecase.CriarPedidoUseCase
 import com.example.passagenexpress.core.domain.usecase.PedidosEmAberto
 import com.example.passagenexpress.core.domain.usecase.CriarPointTapOrderUseCase
+import com.example.passagenexpress.core.domain.usecase.FalhaMaquininha
+import com.example.passagenexpress.core.domain.usecase.ImprimirComprovantePendenciaUseCase
 import com.example.passagenexpress.core.domain.usecase.GerarPagamentoPixUseCase
 import com.example.passagenexpress.core.domain.usecase.ObterPointTapStatusUseCase
 import com.example.passagenexpress.core.domain.usecase.ObterStatusPedidoUseCase
@@ -63,6 +66,7 @@ class PaymentViewModel @Inject constructor(
     private val observarTotemConfig: ObservarTotemConfigUseCase,
     private val verificarTerminalPointLivre: VerificarTerminalPointLivreUseCase,
     private val pedidosEmAberto: PedidosEmAberto,
+    private val imprimirComprovantePendencia: ImprimirComprovantePendenciaUseCase,
 ) : ViewModel() {
 
     private val trecho = decodeTrechoDaVenda(
@@ -84,6 +88,11 @@ class PaymentViewModel @Inject constructor(
     private var cardTimerJob: Job? = null
     /** Envio/cancelamento da cobrança na maquininha em andamento (evita disparo duplo). */
     private var cardEnvioJob: Job? = null
+    /**
+     * Vezes seguidas em que a maquininha seguiu presa (ocupada com outra cobrança / "Já cancelei"
+     * sem confirmar). Em [FalhaMaquininha.MAX_TENTATIVAS_MAQUININHA_PRESA] vira atendimento pendente.
+     */
+    private var tentativasMaquininhaPresa = 0
 
     init {
         carregarMetodosPagamento()
@@ -309,7 +318,7 @@ class PaymentViewModel @Inject constructor(
             // Cobrança anterior sem cancelamento confirmado ainda na maquininha: não envia outra
             // (ficaria em fila atrás dela e o cliente poderia pagar a cobrança de outra pessoa).
             if (!verificarTerminalLivre()) {
-                _uiState.update { it.copy(card = it.card.copy(stage = CardStage.TerminalBusy)) }
+                maquininhaOcupada(pedido.id, "terminal com cobrança anterior não liberada")
                 return@launch
             }
             _uiState.update { it.copy(card = it.card.copy(stage = CardStage.Creating)) }
@@ -327,6 +336,7 @@ class PaymentViewModel @Inject constructor(
             )
             when (val r = criarPointTapOrder(input)) {
                 is AppResult.Success -> {
+                    tentativasMaquininhaPresa = 0
                     _uiState.update {
                         it.copy(
                             card = it.card.copy(
@@ -345,7 +355,11 @@ class PaymentViewModel @Inject constructor(
                         // 409 do backend: este pedido já tem order aberta na maquininha (cancelamento
                         // anterior não confirmado). Registra a pendência e orienta cancelar no terminal.
                         cancelarPointTapOrder(pedido.id)
-                        _uiState.update { it.copy(card = it.card.copy(stage = CardStage.TerminalBusy)) }
+                        maquininhaOcupada(pedido.id, "409 order já aberta: ${erro.message}")
+                    } else if (FalhaMaquininha.ehFalhaDeComunicacao(erro)) {
+                        // Sem comunicação com a maquininha (rede/timeout/5xx): a order pode ter sido
+                        // criada sem a resposta chegar — o totem não sabe se vai haver cobrança.
+                        entrarEmAtendimentoPendente(pedido.id, "falha ao criar a cobrança: $erro")
                     } else {
                         _uiState.update {
                             it.copy(card = it.card.copy(stage = CardStage.Failed(mensagemFalhaCriacaoCartao(erro))))
@@ -368,7 +382,16 @@ class PaymentViewModel @Inject constructor(
             _uiState.update { it.copy(card = it.card.copy(stage = CardStage.Canceling)) }
             val livre = verificarTerminalLivre()
             if (_uiState.value.paymentApproved != null) return@launch
-            if (livre) cardPollingJob?.cancel()
+            if (livre) {
+                cardPollingJob?.cancel()
+                tentativasMaquininhaPresa = 0
+            } else if (++tentativasMaquininhaPresa >= FalhaMaquininha.MAX_TENTATIVAS_MAQUININHA_PRESA) {
+                // O cliente diz que cancelou, mas a maquininha segue com a cobrança aberta.
+                _uiState.value.pedido?.id?.let {
+                    entrarEmAtendimentoPendente(it, "cancelamento na maquininha não confirmado após $tentativasMaquininhaPresa tentativas")
+                }
+                return@launch
+            }
             _uiState.update {
                 it.copy(
                     card = if (livre) {
@@ -412,6 +435,9 @@ class PaymentViewModel @Inject constructor(
      */
     fun onCancelarPagamento() {
         if (_uiState.value.paymentApproved != null) return
+        // Atendimento pendente: não volta ao seletor (o cliente não deve pagar de novo); a tela só
+        // sai para o início.
+        if (_uiState.value.card.stage is CardStage.AtendimentoPendente) return
         when (_uiState.value.selectedMethod) {
             PaymentMethod.Pix -> {
                 val pixAtivo = _uiState.value.pixStage is PixStage.Active
@@ -479,19 +505,81 @@ class PaymentViewModel @Inject constructor(
         cardEnvioJob = viewModelScope.launch {
             val liberou = cancelarPointTapOrder(pedidoId)
             val status = obterPointTapStatus(pedidoId)
-            if (status is AppResult.Success && status.value.status == PointTapStatus.Paid) {
-                marcarCartaoPago(pedidoId)
-                return@launch
-            }
-            when {
-                !liberou -> {
+            when (FalhaMaquininha.desfechoCancelamento(liberou, status)) {
+                FalhaMaquininha.DesfechoCancelamento.Pago -> marcarCartaoPago(pedidoId)
+                FalhaMaquininha.DesfechoCancelamento.Indefinido ->
+                    entrarEmAtendimentoPendente(pedidoId, "cancelamento não confirmado e status ilegível: $status")
+                FalhaMaquininha.DesfechoCancelamento.CancelarNaMaquininha -> {
                     _uiState.update { it.copy(card = it.card.copy(stage = CardStage.CancelUnconfirmed)) }
                     startCardPolling(pedidoId, observandoCancelamento = true)
                 }
-                motivoTimeout -> _uiState.update { it.copy(card = it.card.copy(stage = CardStage.Timeout)) }
-                else -> _uiState.update { it.copy(card = CardState(options = it.card.options)) }
+                FalhaMaquininha.DesfechoCancelamento.Liberado -> if (motivoTimeout) {
+                    _uiState.update { it.copy(card = it.card.copy(stage = CardStage.Timeout)) }
+                } else {
+                    _uiState.update { it.copy(card = CardState(options = it.card.options)) }
+                }
             }
         }
+    }
+
+    /**
+     * A maquininha ainda tem outra cobrança aberta. Nas primeiras vezes o cliente pode cancelar
+     * nela e tentar de novo ([CardStage.TerminalBusy]); se continuar presa, desiste e manda à
+     * agência ([entrarEmAtendimentoPendente]).
+     */
+    private fun maquininhaOcupada(pedidoId: Long, motivo: String) {
+        tentativasMaquininhaPresa += 1
+        if (tentativasMaquininhaPresa >= FalhaMaquininha.MAX_TENTATIVAS_MAQUININHA_PRESA) {
+            entrarEmAtendimentoPendente(pedidoId, "maquininha presa após $tentativasMaquininhaPresa tentativas ($motivo)")
+        } else {
+            Log.w(TAG, "Maquininha ocupada (pedido=$pedidoId, tentativa $tentativasMaquininhaPresa): $motivo")
+            _uiState.update { it.copy(card = it.card.copy(stage = CardStage.TerminalBusy)) }
+        }
+    }
+
+    /**
+     * Falha da maquininha com pagamento indefinido (sem comunicação, sem resposta a tempo, status
+     * ilegível, maquininha presa): o totem não sabe se o cliente foi cobrado.
+     *
+     * - O pedido sai do registro de pedidos em aberto ([PedidosEmAberto.reterParaAtendimento]):
+     *   voltar ao início **não** o cancela — o pagamento pode ter passado e a agência conclui.
+     * - Imprime o comprovante com o código do pedido (best-effort; sem impressora, só a tela).
+     * - Tenta liberar a maquininha (sem confirmação, a pendência fica em `PointTapPendencias` e a
+     *   próxima venda confere antes de cobrar) e segue observando o status: se aparecer pago, o
+     *   bilhete sai normalmente.
+     *
+     * O motivo técnico vai só para o logcat; a tela mostra uma orientação simples.
+     */
+    private fun entrarEmAtendimentoPendente(pedidoId: Long, motivo: String) {
+        if (_uiState.value.paymentApproved != null) return
+        if (_uiState.value.card.stage is CardStage.AtendimentoPendente) return
+        Log.w(TAG, "Maquininha falhou, atendimento pendente (pedido=$pedidoId): $motivo")
+        cardTimerJob?.cancel()
+        pedidosEmAberto.reterParaAtendimento()
+        _uiState.update {
+            it.copy(
+                selectedMethod = PaymentMethod.Card,
+                card = it.card.copy(stage = CardStage.AtendimentoPendente(), confirmOpen = false),
+            )
+        }
+        // Escopo do processo: o comprovante sai mesmo que a tela seja fechada no meio.
+        AppScope.launch {
+            val r = imprimirComprovantePendencia(pedidoId)
+            if (r is AppResult.Failure) {
+                Log.w(TAG, "Comprovante de atendimento pendente não impresso (pedido=$pedidoId): ${r.error}")
+            }
+            val impresso = if (r is AppResult.Success) ComprovanteStatus.Impresso else ComprovanteStatus.NaoImpresso
+            _uiState.update { s ->
+                val stage = s.card.stage
+                if (stage is CardStage.AtendimentoPendente) {
+                    s.copy(card = s.card.copy(stage = stage.copy(comprovante = impresso)))
+                } else {
+                    s
+                }
+            }
+        }
+        AppScope.launch { runCatching { cancelarPointTapOrder(pedidoId) } }
+        startCardPolling(pedidoId, observandoCancelamento = true)
     }
 
     private fun marcarCartaoPago(pedidoId: Long) {
@@ -828,6 +916,8 @@ class PaymentViewModel @Inject constructor(
     }
 
     companion object {
+        private const val TAG = "Payment"
+
         const val ARG_TRECHO = "trechoJson"
         const val ARG_SALE = "saleJson"
 

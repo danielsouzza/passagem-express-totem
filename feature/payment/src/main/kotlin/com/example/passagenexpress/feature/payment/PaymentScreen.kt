@@ -1,5 +1,6 @@
 package com.example.passagenexpress.feature.payment
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
@@ -106,12 +107,23 @@ fun PaymentScreen(
         kotlinx.coroutines.delay(PIX_EXPIRED_EXIT_MS)
         onExpiredExit()
     }
+    // Atendimento pendente (maquininha falhou): o cliente vai à agência. Voltar (sistema) ou ficar
+    // parado leva ao início — nunca de volta ao pagamento, para não pagar de novo.
+    val atendimentoPendente = state.selectedMethod == PaymentMethod.Card &&
+        state.card.stage is CardStage.AtendimentoPendente
+    BackHandler(enabled = atendimentoPendente) { onExpiredExit() }
+    LaunchedEffect(atendimentoPendente) {
+        if (!atendimentoPendente) return@LaunchedEffect
+        kotlinx.coroutines.delay(PENDING_EXIT_MS)
+        onExpiredExit()
+    }
     if (state.orderStage is OrderStage.Ready && isWaitingActive(state)) {
         PaymentWaitingScreen(
             state = state,
             onCancel = viewModel::onCancelarPagamento,
             onRetryPix = viewModel::onGerarPix,
             onRetryCard = viewModel::onRetryCard,
+            onConcluir = onExpiredExit,
         )
         return
     }
@@ -173,6 +185,9 @@ private fun inactivityRuleFor(state: PaymentUiState): InactivityRule? = when {
     else -> null
 }
 private const val PIX_EXPIRED_EXIT_MS = 15_000L
+
+/** Tela de atendimento pendente volta sozinha ao início depois deste tempo. */
+private const val PENDING_EXIT_MS = 90_000L
 
 /** Tempo que a tela de "Compra aprovada" fica visível antes de ir pra impressão. */
 private const val SUCCESS_HOLD_MS = 3_000L

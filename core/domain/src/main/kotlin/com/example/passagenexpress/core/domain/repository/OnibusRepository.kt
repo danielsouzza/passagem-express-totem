@@ -1,6 +1,7 @@
 package com.example.passagenexpress.core.domain.repository
 
 import com.example.passagenexpress.core.common.result.AppResult
+import com.example.passagenexpress.core.domain.model.BilheteOnibusItem
 import com.example.passagenexpress.core.domain.model.onibus.AssentoBloqueado
 import com.example.passagenexpress.core.domain.model.onibus.AssentoOnibus
 import com.example.passagenexpress.core.domain.model.onibus.NovoPedidoOnibus
@@ -45,6 +46,9 @@ interface OnibusRepository {
 
     /** `GET api/pedidos/{id}/status` (mesmo endpoint do barco), lido pelo `data.status` top-level. */
     suspend fun obterStatus(pedidoId: Long): AppResult<StatusPedidoOnibus>
+
+    /** `GET api/onibus/pedidos/{id}/bilhete-mapeado` → um bilhete (DABPE) por poltrona/trecho. */
+    suspend fun obterBilhetesMapeados(pedidoId: Long): AppResult<List<BilheteOnibusItem>>
 
     /** `GET api/onibus/pedidos/{id}/boarding-pass` → PDF decodificado. */
     suspend fun obterBoardingPass(pedidoId: Long): AppResult<ByteArray>

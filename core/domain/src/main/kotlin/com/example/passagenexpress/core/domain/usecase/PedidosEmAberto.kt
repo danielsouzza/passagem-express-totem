@@ -30,6 +30,17 @@ class PedidosEmAberto @Inject constructor() {
         pedidos.clear()
     }
 
+    /**
+     * A maquininha falhou e o pagamento ficou **indefinido** (pode ter passado): a venda vai ser
+     * concluída na agência ao lado, então nenhum pedido da sessão pode ser cancelado ao voltar ao
+     * início — cancelar um pedido possivelmente pago (ou que cedeu lugar a ele) deixaria o
+     * cliente cobrado sem passagem. Mesma limpeza de [marcarPago]: os pedidos ficam abertos no
+     * backend para o atendente resolver.
+     */
+    fun reterParaAtendimento() {
+        pedidos.clear()
+    }
+
     /** Retira e devolve todos os pendentes (cada pedido é cancelado uma vez só). */
     fun drenar(): Map<Long, Modal> {
         val copia = pedidos.toMap()

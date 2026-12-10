@@ -6,6 +6,7 @@ import com.example.passagenexpress.core.data.remote.api.OnibusApi
 import com.example.passagenexpress.core.data.remote.api.PedidoApi
 import com.example.passagenexpress.core.data.remote.callEnvelope
 import com.example.passagenexpress.core.data.remote.callEnvelopeNullable
+import com.example.passagenexpress.core.data.remote.dto.toDomain
 import com.example.passagenexpress.core.data.remote.dto.onibus.AssentoOnibusDto
 import com.example.passagenexpress.core.data.remote.dto.onibus.BloquearAssentosRequestDto
 import com.example.passagenexpress.core.data.remote.dto.onibus.ComodoBloqueadoDto
@@ -20,6 +21,7 @@ import com.example.passagenexpress.core.data.remote.dto.onibus.asDouble
 import com.example.passagenexpress.core.data.remote.dto.onibus.assentosArray
 import com.example.passagenexpress.core.data.remote.dto.onibus.comodosArray
 import com.example.passagenexpress.core.data.remote.dto.onibus.toDomain
+import com.example.passagenexpress.core.domain.model.BilheteOnibusItem
 import com.example.passagenexpress.core.domain.model.onibus.AssentoBloqueado
 import com.example.passagenexpress.core.domain.model.onibus.AssentoOnibus
 import com.example.passagenexpress.core.domain.model.onibus.ItemPedidoOnibus
@@ -132,6 +134,9 @@ class OnibusRepositoryImpl @Inject constructor(
                 else -> StatusPedidoOnibus.Pendente // "Em Venda", "Solicitado"…
             }
         }
+
+    override suspend fun obterBilhetesMapeados(pedidoId: Long): AppResult<List<BilheteOnibusItem>> =
+        callEnvelope({ api.getBilheteMapeado(pedidoId) }) { itens -> itens.map { it.toDomain() } }
 
     override suspend fun obterBoardingPass(pedidoId: Long): AppResult<ByteArray> =
         callEnvelope({ api.getBoardingPass(pedidoId) }) { dto ->

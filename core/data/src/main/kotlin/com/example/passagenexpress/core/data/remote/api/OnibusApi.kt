@@ -1,6 +1,7 @@
 package com.example.passagenexpress.core.data.remote.api
 
 import com.example.passagenexpress.core.data.remote.dto.onibus.BloquearAssentosRequestDto
+import com.example.passagenexpress.core.data.remote.dto.BilheteOnibusItemDto
 import com.example.passagenexpress.core.data.remote.dto.onibus.BoardingPassResponseDto
 import com.example.passagenexpress.core.data.remote.dto.onibus.CriarPedidoOnibusRequestDto
 import com.example.passagenexpress.core.data.remote.dto.onibus.DesbloquearAssentosRequestDto
@@ -56,6 +57,10 @@ interface OnibusApi {
 
     @POST("api/onibus/pagamentos/pix")
     suspend fun gerarPix(@Body body: PixOnibusRequestDto): ApiEnvelope<PixOnibusResponseDto>
+
+    /** Um item por poltrona/trecho; 202 (`success=false`) enquanto o BP-e processa na ClickBus. */
+    @GET("api/onibus/pedidos/{pedidoId}/bilhete-mapeado")
+    suspend fun getBilheteMapeado(@Path("pedidoId") pedidoId: Long): ApiEnvelope<List<BilheteOnibusItemDto>>
 
     @GET("api/onibus/pedidos/{pedidoId}/boarding-pass")
     suspend fun getBoardingPass(@Path("pedidoId") pedidoId: Long): ApiEnvelope<BoardingPassResponseDto>

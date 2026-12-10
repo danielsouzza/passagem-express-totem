@@ -32,6 +32,52 @@ data class BilheteMapeado(
     val homologacao: String = "",
     /** Voucher de parceiro que acompanha o bilhete (item `tipo: "voucher"` da resposta); impresso depois. */
     val voucher: BilheteVoucher? = null,
+    /** `"onibus"` no bilhete de ônibus (escolhe o layout do DABPE rodoviário); vazio no barco. */
+    val tipo: String = "",
+    /** "COMPRADOR: DOC ... - NOME" (ônibus). */
+    val comprador: String = "",
+    /** "TIPO DE DESCONTO: ..." — só quando a viação aplicou desconto (ônibus). */
+    val convenio: String = "",
+    /** Bloco `retorno` do BP-e: consulta, chave de acesso e avisos fiscais (ônibus). */
+    val retorno: BilheteRetorno = BilheteRetorno(),
+    /** Conteúdo do QR do BP-e (consulta SEFAZ); obrigatório no DABPE de ônibus. */
+    val qrcode: String = "",
+    /** Conteúdo do QR de embarque (Monitriip), lido na rodoviária/ônibus. */
+    val qrcodeEmbarque: String = "",
+    /** Dados brutos do ônibus (prefixo, plataforma, classe...). Null no barco. */
+    val onibus: BilheteOnibusInfo? = null,
+) {
+    val ehOnibus: Boolean get() = tipo.equals("onibus", ignoreCase = true)
+}
+
+/** Bloco `retorno` do bilhete de ônibus. Campos vazios quando o backend não manda. */
+data class BilheteRetorno(
+    val consulta: String = "",
+    /** Chave de acesso de 44 dígitos. */
+    val chaveAcesso: String = "",
+    /** Aviso de homologação ("EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO..."). */
+    val ambiente: String = "",
+    /** Aviso de contingência. */
+    val contingencia: String = "",
+)
+
+/** Objeto `onibus` do bilhete mapeado de ônibus. */
+data class BilheteOnibusInfo(
+    val prefixo: String = "",
+    val plataforma: String = "",
+    val linha: String = "",
+    val classe: String = "",
+    val tipoServico: String = "",
+)
+
+/**
+ * Item de `GET api/onibus/pedidos/{id}/bilhete-mapeado`: um por poltrona/trecho. [bilhete] é null
+ * enquanto o BP-e do item não saiu na ClickBus ([pronto] = false).
+ */
+data class BilheteOnibusItem(
+    val itemId: Long,
+    val pronto: Boolean,
+    val bilhete: BilheteMapeado?,
 )
 
 /**
@@ -74,6 +120,8 @@ data class BilheteTrecho(
     val portoOrigem: String,
     val municipioOrigem: String,
     val municipioDestino: String,
+    /** Terminal de destino (ônibus); vazio no barco. */
+    val portoDestino: String = "",
 )
 
 data class BilheteViagem(
@@ -134,6 +182,8 @@ data class BilheteLinhaValor(
             "taxaEmbarqueAdicionais" to "Taxa de Embarque Adicionais",
             "seguroAdicionais" to "Seguro Adicionais",
             "SVI Adicionais" to "Taxa de serviço Adicionais",
+            "pedagio" to "Pedágio",
+            "outros" to "Outros",
         )
 
         /** Rótulo de uma chave; desconhecida vira texto legível ("taxaPortuaria" → "Taxa Portuaria"). */

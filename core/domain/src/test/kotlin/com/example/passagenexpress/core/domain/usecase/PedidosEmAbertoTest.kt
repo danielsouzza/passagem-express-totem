@@ -27,4 +27,14 @@ class PedidosEmAbertoTest {
 
         assertTrue(pedidos.drenar().isEmpty())
     }
+
+    @Test
+    fun `atendimento pendente tira os pedidos da sessao do cancelamento automatico`() {
+        val pedidos = PedidosEmAberto()
+        pedidos.registrar(1, Modal.Barco)
+        pedidos.registrar(2, Modal.Barco)
+        pedidos.reterParaAtendimento()
+
+        assertTrue(pedidos.drenar().isEmpty())
+    }
 }

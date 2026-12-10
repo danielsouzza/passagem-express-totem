@@ -2,8 +2,10 @@ package com.example.passagenexpress.core.printer.escpos
 
 import com.example.passagenexpress.core.domain.model.BilheteMapeado
 import com.example.passagenexpress.core.domain.model.BilheteVoucher
+import com.example.passagenexpress.core.domain.model.ComprovantePendencia
 import com.example.passagenexpress.core.domain.model.PaperWidth
 import com.example.passagenexpress.core.printer.escpos.EscPosWriter.Align
+import java.time.format.DateTimeFormatter
 
 /**
  * Monta os bytes ESC/POS de um bilhete, espelhando o layout impresso pela web
@@ -22,6 +24,7 @@ internal object EscPosTicketBuilder {
         logoRaster: ByteArray? = null,
         paper: PaperWidth = PaperWidth.MM58,
     ): ByteArray {
+        if (bilhete.ehOnibus) return buildOnibus(bilhete, logoRaster, paper)
         val w = EscPosWriter(columns = paper.columns)
         w.reset()
 
@@ -132,6 +135,111 @@ internal object EscPosTicketBuilder {
         return w.bytes()
     }
 
+    /**
+     * DABPE rodoviário (bilhete de ônibus da ClickBus), no layout do BP-e da viação: agência,
+     * viação emitente, QR de embarque ("Check-in"), trecho/horário/poltrona, valores, chave de
+     * acesso, passageiro, número do BP-e, QR do BP-e (SEFAZ) e tributos. Um cupom por poltrona.
+     */
+    private fun buildOnibus(bilhete: BilheteMapeado, logoRaster: ByteArray?, paper: PaperWidth): ByteArray {
+        val w = EscPosWriter(columns = paper.columns)
+        val qrWidth = paper.dots * 2 / 3
+        w.reset()
+
+        logoRaster?.let { w.align(Align.CENTER).raw(it).feed(1) }
+
+        // --- Agência que vendeu ---
+        w.align(Align.CENTER)
+        bilhete.agencia.nome.ifBlankNull()?.let { w.bold(true).lineWrapped(it).bold(false) }
+        bilhete.agencia.cnpj.ifBlankNull()?.let { w.lineWrapped("CNPJ: $it") }
+        bilhete.agencia.endereco.ifBlankNull()?.let { w.lineWrapped(it) }
+        w.sep()
+
+        // --- Viação emitente ---
+        w.align(Align.CENTER)
+        bilhete.empresa.nome.ifBlankNull()?.let { w.bold(true).lineWrapped(it).bold(false) }
+        bilhete.empresa.cnpjCpf.ifBlankNull()?.let {
+            val ie = bilhete.empresa.ie.ifBlankNull()?.let { ie -> "  IE: $ie" }.orEmpty()
+            w.lineWrapped("CNPJ: $it$ie")
+        }
+        bilhete.empresa.endereco.ifBlankNull()?.let { w.lineWrapped(it) }
+        w.lineWrapped("Documento Auxiliar do Bilhete de Passagem Eletronico")
+        w.sep()
+
+        // --- QR de embarque (Monitriip) ---
+        QrRaster.toRaster(bilhete.qrcodeEmbarque, qrWidth)?.let {
+            w.align(Align.CENTER).bold(true).line("Check-in").bold(false).raw(it).feed(1)
+        }
+
+        // --- Viagem ---
+        val onibus = bilhete.onibus
+        w.align(Align.CENTER)
+        w.bold(true)
+        w.lineWrapped("Origem: ${bilhete.trecho.portoOrigem.ifBlank { bilhete.trecho.municipioOrigem }}")
+        w.lineWrapped("Destino: ${bilhete.trecho.portoDestino.ifBlank { bilhete.trecho.municipioDestino }}")
+        w.bold(false)
+        w.lineWrapped("Data: ${bilhete.embarque.data}   Horario: ${bilhete.embarque.horario}")
+        val plataforma = onibus?.plataforma.ifBlankNull() ?: "--"
+        bilhete.comodo.ifBlankNull()?.let {
+            w.bold(true).size(width = 1, height = 2).lineWrapped(it).size().bold(false)
+        }
+        w.lineWrapped("Plataforma: $plataforma")
+        onibus?.prefixo.ifBlankNull()?.let { w.lineWrapped("Prefixo: $it") }
+        bilhete.viagem.linha.ifBlankNull()?.let { w.lineWrapped("Linha: $it") }
+        (onibus?.classe.ifBlankNull() ?: bilhete.viagem.tipo.ifBlankNull())?.let { w.lineWrapped("Tipo: $it") }
+        w.sep()
+
+        // --- Valores (prontos do backend, na ordem recebida) ---
+        w.align(Align.LEFT)
+        bilhete.valores.linhas
+            .filter { it.obrigatoria || !it.zerada }
+            .forEach { w.row("${it.rotulo} R$", it.valor) }
+        bilhete.valores.valorTotal.ifBlankNull()?.let { w.row("Valor total R$", it) }
+        bilhete.valores.desconto.ifBlankNull()?.let { w.row("Desconto R$", it) }
+        bilhete.valores.valorAPagar.ifBlankNull()?.let {
+            w.bold(true).row("Valor a pagar R$", it).bold(false)
+        }
+        if (bilhete.formasPagamento.isNotEmpty()) {
+            w.row("FORMA PAGAMENTO", "VALOR PAGO R$")
+            bilhete.formasPagamento.forEach { (forma, valor) -> w.row(forma, valor) }
+        }
+        w.sep()
+
+        // --- Consulta / chave de acesso ---
+        w.align(Align.CENTER)
+        bilhete.retorno.consulta.ifBlankNull()?.let { w.lineWrapped(it) }
+        bilhete.retorno.chaveAcesso.ifBlankNull()?.let { w.bold(true).lineWrapped(agruparChave(it)).bold(false) }
+        bilhete.retorno.ambiente.ifBlankNull()?.let { w.bold(true).lineWrapped(it).bold(false) }
+        bilhete.retorno.contingencia.ifBlankNull()?.let { w.bold(true).lineWrapped(it).bold(false) }
+        w.line()
+
+        // --- Passageiro / comprador / desconto ---
+        bilhete.passageiros.forEach { w.lineWrapped(it) }
+        bilhete.comprador.ifBlankNull()?.let { w.lineWrapped(it) }
+        bilhete.convenio.ifBlankNull()?.let { w.lineWrapped(it) }
+
+        // --- BP-e (número, série, autorização) + protocolo (vem em observacoes) ---
+        bilhete.bilhete.ifBlankNull()?.let { w.line().bold(true).lineWrapped(it).bold(false) }
+        bilhete.observacoes.forEach { w.lineWrapped(it) }
+
+        // --- QR do BP-e (consulta SEFAZ) ---
+        QrRaster.toRaster(bilhete.qrcode, qrWidth)?.let {
+            w.align(Align.CENTER).feed(1).raw(it).feed(1)
+        }
+
+        // --- Tributos ---
+        w.align(Align.CENTER)
+        bilhete.tributos.ifBlankNull()?.let { w.lineWrapped(it) }
+
+        w.cut()
+        return w.bytes()
+    }
+
+    /** Chave de acesso em blocos de 4 dígitos (como no DABPE), quebrando entre blocos. */
+    private fun agruparChave(chave: String): String {
+        val digitos = chave.filterNot { it.isWhitespace() }
+        return digitos.chunked(4).joinToString(" ")
+    }
+
     private fun writeVoucher(w: EscPosWriter, v: BilheteVoucher, paper: PaperWidth) {
         w.align(Align.CENTER).bold(true)
         w.lineWrapped("VOUCHER")
@@ -153,6 +261,42 @@ internal object EscPosTicketBuilder {
         }
         w.cut()
     }
+
+    /**
+     * Comprovante de atendimento pendente (a maquininha falhou e o pagamento ficou indefinido):
+     * título, código do pedido em destaque, data/hora e a orientação de ir à agência ao lado.
+     * Sem detalhe técnico — o motivo vai só para o logcat.
+     */
+    fun buildComprovantePendencia(
+        comprovante: ComprovantePendencia,
+        paper: PaperWidth = PaperWidth.MM58,
+    ): ByteArray {
+        val w = EscPosWriter(columns = paper.columns)
+        w.reset()
+        w.align(Align.CENTER).bold(true).line("Passagem Express").bold(false)
+        w.sep()
+        w.align(Align.CENTER).bold(true).size(width = 1, height = 2)
+        w.lineWrapped("ATENDIMENTO PENDENTE")
+        w.size().bold(false)
+        w.sep()
+        w.align(Align.CENTER).line("Pedido")
+        w.bold(true).size(width = 2, height = 2).line(comprovante.codigoPedido)
+        w.size().bold(false)
+        w.line(comprovante.emitidoEm.format(DATA_HORA))
+        w.sep()
+        w.align(Align.CENTER)
+        w.lineWrapped("Nao foi possivel confirmar o pagamento na maquininha.")
+        w.line()
+        w.bold(true)
+        w.lineWrapped("Dirija-se a agencia ao lado para finalizar o atendimento.")
+        w.bold(false)
+        w.line()
+        w.lineWrapped("Apresente este comprovante. Nao pague novamente no totem.")
+        w.cut()
+        return w.bytes()
+    }
+
+    private val DATA_HORA: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
 
     /** Ticket de teste curto (botão "Testar impressão" no setup). */
     fun buildTest(paper: PaperWidth = PaperWidth.MM58): ByteArray {

@@ -6,10 +6,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.passagenexpress.core.common.result.AppResult
 import com.example.passagenexpress.core.designsystem.component.mascararTelefone
-import com.example.passagenexpress.core.domain.usecase.ImprimirPdfUseCase
+import com.example.passagenexpress.core.domain.model.BilheteOnibusItem
+import com.example.passagenexpress.core.domain.usecase.ImprimirBilheteUseCase
 import com.example.passagenexpress.core.domain.usecase.VerificarImpressoraUseCase
 import com.example.passagenexpress.feature.bus.BusSaleSession
-import com.example.passagenexpress.core.domain.usecase.onibus.ObterBoardingPassUseCase
+import com.example.passagenexpress.core.domain.usecase.onibus.ObterBilhetesOnibusUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -20,7 +21,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 sealed interface BusPrintState {
-    /** Esperando a ClickBus emitir o bilhete (boarding-pass dá 404 nos primeiros instantes). */
+    /** Esperando a ClickBus emitir o bilhete (BP-e leva alguns segundos pra sair na ClickBus). */
     data object Emitindo : BusPrintState
     data object Imprimindo : BusPrintState
     data object Concluido : BusPrintState
@@ -33,8 +34,8 @@ sealed interface BusPrintState {
 @HiltViewModel
 class BusPrintViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    private val obterBoardingPass: ObterBoardingPassUseCase,
-    private val imprimirPdf: ImprimirPdfUseCase,
+    private val obterBilhetes: ObterBilhetesOnibusUseCase,
+    private val imprimirBilhete: ImprimirBilheteUseCase,
     private val verificarImpressora: VerificarImpressoraUseCase,
     session: BusSaleSession,
 ) : ViewModel() {
@@ -51,8 +52,8 @@ class BusPrintViewModel @Inject constructor(
     private val _state = MutableStateFlow<BusPrintState>(BusPrintState.Emitindo)
     val state: StateFlow<BusPrintState> = _state.asStateFlow()
 
-    /** PDF já baixado — "Tentar novamente" só reimprime, sem baixar de novo. */
-    private var pdf: ByteArray? = null
+    /** `item_id` já impressos — "Tentar novamente" e as novas consultas não imprimem em dobro. */
+    private val impressos = mutableSetOf<Long>()
     private var job: Job? = null
 
     init {
@@ -61,52 +62,78 @@ class BusPrintViewModel @Inject constructor(
 
     fun onRetry() = start()
 
+    /**
+     * Um BP-e por poltrona/trecho. A ClickBus emite cada um alguns segundos depois do pagamento:
+     * a rota responde 202 (ou itens `pronto=false`) até lá. Consulta em intervalos, imprime cada
+     * item assim que fica pronto e para quando todos saíram ou o tempo-limite estoura.
+     */
     private fun start() {
         job?.cancel()
         job = viewModelScope.launch {
-            val documento = pdf ?: baixar() ?: run {
-                _state.value = BusPrintState.Falhou
-                return@launch
-            }
-            pdf = documento
-            if (!verificarImpressora()) {
-                Log.w(TAG, "Sem impressora conectada (pedido=$pedidoId): impressão não realizada")
-                _state.value = BusPrintState.SemImpressora
-                return@launch
-            }
-            _state.value = BusPrintState.Imprimindo
-            when (val r = imprimirPdf(documento)) {
-                is AppResult.Success -> _state.value = BusPrintState.Concluido
-                is AppResult.Failure -> {
-                    // Detalhe técnico só no logcat — a tela mostra a mensagem amigável.
-                    Log.w(TAG, "Falha ao imprimir boarding pass (pedido=$pedidoId): ${r.error.message}")
+            _state.value = BusPrintState.Emitindo
+            val limite = System.currentTimeMillis() + LIMITE_MS
+            var primeira = true
+            while (true) {
+                if (!primeira) delay(INTERVALO_MS)
+                primeira = false
+                val itens = when (val r = obterBilhetes(pedidoId)) {
+                    is AppResult.Success -> r.value
+                    is AppResult.Failure -> {
+                        Log.d(TAG, "Bilhetes ainda indisponíveis (pedido=$pedidoId): ${r.error.message}")
+                        null
+                    }
+                }
+                if (itens != null) {
+                    val prontos = itens.filter { it.pronto && it.bilhete != null && it.itemId !in impressos }
+                    if (prontos.isNotEmpty()) {
+                        if (!verificarImpressora()) {
+                            Log.w(TAG, "Sem impressora conectada (pedido=$pedidoId): impressão não realizada")
+                            _state.value = BusPrintState.SemImpressora
+                            return@launch
+                        }
+                        if (!imprimir(prontos)) {
+                            _state.value = BusPrintState.Falhou
+                            return@launch
+                        }
+                    }
+                    if (itens.isNotEmpty() && itens.all { it.itemId in impressos }) {
+                        _state.value = BusPrintState.Concluido
+                        return@launch
+                    }
+                    _state.value = BusPrintState.Emitindo
+                }
+                if (System.currentTimeMillis() >= limite) {
+                    Log.w(TAG, "BP-e não ficou disponível a tempo (pedido=$pedidoId, impressos=${impressos.size})")
                     _state.value = BusPrintState.Falhou
+                    return@launch
                 }
             }
         }
     }
 
-    /**
-     * O bilhete só existe depois que a ClickBus confirma o pedido — antes disso o endpoint responde
-     * 404. Tenta algumas vezes com intervalo antes de desistir.
-     */
-    private suspend fun baixar(): ByteArray? {
-        _state.value = BusPrintState.Emitindo
-        repeat(MAX_TENTATIVAS) { tentativa ->
-            if (tentativa > 0) delay(INTERVALO_MS)
-            when (val r = obterBoardingPass(pedidoId)) {
-                is AppResult.Success -> return r.value
-                is AppResult.Failure -> Log.d(TAG, "Boarding pass ainda indisponível (${tentativa + 1}): ${r.error.message}")
+    /** Imprime os itens prontos, um cupom por item. Retorna false na primeira falha. */
+    private suspend fun imprimir(prontos: List<BilheteOnibusItem>): Boolean {
+        _state.value = BusPrintState.Imprimindo
+        for (item in prontos) {
+            val bilhete = item.bilhete ?: continue
+            when (val r = imprimirBilhete(bilhete)) {
+                is AppResult.Success -> impressos += item.itemId
+                is AppResult.Failure -> {
+                    // Detalhe técnico só no logcat — a tela mostra a mensagem amigável.
+                    Log.w(TAG, "Falha ao imprimir bilhete (pedido=$pedidoId, item=${item.itemId}): ${r.error.message}")
+                    return false
+                }
             }
         }
-        Log.w(TAG, "Boarding pass não ficou disponível (pedido=$pedidoId)")
-        return null
+        return true
     }
 
     companion object {
         const val ARG_PEDIDO_ID = "pedidoId"
         private const val TAG = "BusPrint"
-        private const val MAX_TENTATIVAS = 8
-        private const val INTERVALO_MS = 5_000L
+        private const val INTERVALO_MS = 4_000L
+
+        /** ~2 min esperando o BP-e; depois cai no aviso de envio por e-mail/WhatsApp. */
+        private const val LIMITE_MS = 120_000L
     }
 }

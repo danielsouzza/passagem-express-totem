@@ -17,6 +17,7 @@ import android.util.Log
 import com.example.passagenexpress.core.common.result.AppError
 import com.example.passagenexpress.core.common.result.AppResult
 import com.example.passagenexpress.core.domain.model.BilheteMapeado
+import com.example.passagenexpress.core.domain.model.ComprovantePendencia
 import com.example.passagenexpress.core.domain.model.PaperWidth
 import com.example.passagenexpress.core.domain.printer.TicketPrinter
 import com.example.passagenexpress.core.domain.printer.UsbPrinterDevice
@@ -102,6 +103,15 @@ internal class UsbTicketPrinter @Inject constructor(
         }
         if (isDebuggable && resolveDevice() == null) return dumpToFile(bytes, "pdf")
         return send(bytes)
+    }
+
+    override suspend fun printComprovantePendencia(comprovante: ComprovantePendencia): AppResult<Unit> {
+        // Debug sem impressora: salva o .bin, como o bilhete.
+        if (isDebuggable && resolveDevice() == null) {
+            return dumpToFile(EscPosTicketBuilder.buildComprovantePendencia(comprovante, PaperWidth.MM58), "pendencia")
+        }
+        val paper = totemConfigRepository.config.first().printerPaperWidth
+        return send(EscPosTicketBuilder.buildComprovantePendencia(comprovante, paper))
     }
 
     override suspend fun testPrint(): AppResult<Unit> {

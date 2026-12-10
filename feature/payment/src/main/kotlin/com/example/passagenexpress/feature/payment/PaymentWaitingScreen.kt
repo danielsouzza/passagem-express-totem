@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.TimerOff
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
@@ -93,6 +94,8 @@ internal fun PaymentWaitingScreen(
     onCancel: () -> Unit,
     onRetryPix: () -> Unit,
     onRetryCard: () -> Unit,
+    /** "Concluir" do atendimento pendente: volta ao início (o pedido não é cancelado). */
+    onConcluir: () -> Unit = onCancel,
 ) {
     val mode = state.selectedMethod
     val totalMoney = remember(state.total) { formatMoneyValue(state.total) }
@@ -140,8 +143,11 @@ internal fun PaymentWaitingScreen(
                 Spacer(Modifier.height(TotemTheme.dimens.space24))
 
                 // Logo abaixo do centro: valor destacado OU aviso de aguardar o bilhete.
+                val pedidoCodigo = (phase as? WaitingPhase.Terminal)?.pedidoCodigo
                 if (isSuccess) {
                     AwaitTicketLabel()
+                } else if (pedidoCodigo != null) {
+                    PedidoCodigoBlock(pedidoCodigo)
                 } else {
                     AmountBlock(totalMoney = totalMoney, conferirNaMaquininha = mode == PaymentMethod.Card)
                 }
@@ -161,6 +167,7 @@ internal fun PaymentWaitingScreen(
                     onCancel = onCancel,
                     onRetryPix = onRetryPix,
                     onRetryCard = onRetryCard,
+                    onConcluir = onConcluir,
                 )
             }
         }
@@ -175,10 +182,19 @@ private fun ActionButton(
     onCancel: () -> Unit,
     onRetryPix: () -> Unit,
     onRetryCard: () -> Unit,
+    onConcluir: () -> Unit,
 ) {
     when {
         // Sucesso: sem botão aqui — segue automático pra impressão do bilhete.
         isSuccess -> Unit
+        // Atendimento pendente: só "Concluir" (volta ao início). Sem "Tentar novamente" — o
+        // pagamento pode ter passado e o cliente não deve pagar de novo.
+        phase is WaitingPhase.Terminal && phase.concluir -> TotemPrimaryButton(
+            text = stringRes(R.string.payment_card_pending_done),
+            onClick = onConcluir,
+            accent = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
         // Terminal retryable (Failed/Canceled/Timeout/Expired) — duas opções: tentar
         // novamente o mesmo método OU voltar pro seletor pra escolher outro.
         // Preparando (gerando Pix / conferindo ou enviando à maquininha / cancelando): sem botão.
@@ -246,6 +262,10 @@ private sealed interface WaitingPhase {
         val message: String? = null,
         /** Rótulo do botão principal no lugar de "Tentar novamente". */
         val retryLabel: String? = null,
+        /** Código do pedido em destaque no lugar do valor (atendimento pendente). */
+        val pedidoCodigo: String? = null,
+        /** Único botão é "Concluir" (volta ao início). */
+        val concluir: Boolean = false,
     ) : WaitingPhase
 }
 
@@ -324,6 +344,21 @@ private fun resolveWaitingPhase(state: PaymentUiState): WaitingPhase = when (sta
             tint = TotemPalette.Ink,
             title = stringRes(R.string.payment_card_timeout),
             retryable = true,
+        )
+        is CardStage.AtendimentoPendente -> WaitingPhase.Terminal(
+            icon = Icons.Filled.SupportAgent,
+            tint = TotemPalette.Warning,
+            title = stringRes(R.string.payment_card_pending_title),
+            message = stringRes(
+                when (s.comprovante) {
+                    ComprovanteStatus.Imprimindo -> R.string.payment_card_pending_message_printing
+                    ComprovanteStatus.Impresso -> R.string.payment_card_pending_message_printed
+                    ComprovanteStatus.NaoImpresso -> R.string.payment_card_pending_message_no_receipt
+                },
+            ),
+            retryable = false,
+            pedidoCodigo = state.pedido?.id?.toString(),
+            concluir = true,
         )
         CardStage.Idle -> WaitingPhase.Preparing()
     }
@@ -585,6 +620,20 @@ private fun AmountBlock(totalMoney: String, conferirNaMaquininha: Boolean = fals
             color = TotemPalette.Ink,
         )
     }
+}
+
+/** Número do pedido em destaque — o cliente apresenta na agência (atendimento pendente). */
+@Composable
+private fun PedidoCodigoBlock(codigo: String) {
+    Text(
+        text = stringResFmt(R.string.payment_card_pending_order, codigo),
+        style = MaterialTheme.typography.displayMedium.copy(
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = (-1).sp,
+        ),
+        color = TotemPalette.Ink,
+        textAlign = TextAlign.Center,
+    )
 }
 
 @Composable

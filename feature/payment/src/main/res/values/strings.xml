@@ -106,5 +106,12 @@
     <string name="payment_card_cancel_on_terminal_title">Cancele na maquininha</string>
     <string name="payment_card_cancel_on_terminal_message">A cobrança ainda pode estar na tela da maquininha. Cancele na própria maquininha: toque em Cancelar ou no X. Se você já pagou, aguarde: o bilhete sai nesta tela.</string>
     <string name="payment_card_cancel_on_terminal_done">Já cancelei na maquininha</string>
+    <!-- Atendimento pendente: a maquininha falhou e o pagamento ficou indefinido. -->
+    <string name="payment_card_pending_title">Não conseguimos confirmar seu pagamento</string>
+    <string name="payment_card_pending_message_printed">Retire o comprovante impresso e dirija-se à agência ao lado para finalizar o atendimento. Não pague novamente no totem.</string>
+    <string name="payment_card_pending_message_printing">Aguarde o comprovante e dirija-se à agência ao lado para finalizar o atendimento. Não pague novamente no totem.</string>
+    <string name="payment_card_pending_message_no_receipt">Anote o número do pedido e dirija-se à agência ao lado para finalizar o atendimento. Não pague novamente no totem.</string>
+    <string name="payment_card_pending_order">Pedido nº %1$s</string>
+    <string name="payment_card_pending_done">Concluir</string>
     <string name="payment_card_terminal_unavailable">Não conseguimos enviar a cobrança para a maquininha. Confira se ela está ligada e sem outra cobrança na tela e tente de novo.</string>
 </resources>

@@ -18,12 +18,14 @@ import com.example.passagenexpress.core.domain.usecase.ListarImpressorasUseCase
 import com.example.passagenexpress.core.domain.usecase.SincronizarTemaUseCase
 import com.example.passagenexpress.core.domain.usecase.TestarImpressaoUseCase
 import com.example.passagenexpress.core.domain.usecase.onibus.BuscarTerminaisUseCase
+import com.example.passagenexpress.core.domain.validation.Subdominio
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -45,6 +47,68 @@ class SetupWizardViewModel @Inject constructor(
 
     private var terminalSearchJob: Job? = null
 
+    /** PIN salvo do operador (desbloqueio do setup refeito); vazio = primeiro setup. */
+    private var savedPin: String = ""
+
+    /** Subdomínio persistido: só ao mudar é que as listas/seleções da empresa anterior são descartadas. */
+    private var savedSubdomain: String = ""
+
+    /** VID/PID da impressora já configurada — pré-seleciona ao abrir o passo da impressora. */
+    private var savedPrinter: Pair<Int, Int>? = null
+
+    init {
+        // Refazer o setup (canto secreto do Idle) começa com os valores atuais, não do zero: o
+        // operador só troca o que precisa e o "Voltar"/"Cancelar" não perde nada já configurado.
+        viewModelScope.launch {
+            val config = runCatching { totemConfigRepository.config.first() }.getOrNull()
+            if (config == null) {
+                _uiState.update { it.copy(loading = false) }
+                return@launch
+            }
+            savedPin = config.operatorPin
+            savedSubdomain = config.subdomain
+            savedPrinter = config.printerVendorId?.let { vid -> config.printerProductId?.let { pid -> vid to pid } }
+            val locked = config.setupComplete && config.operatorPin.isNotEmpty()
+            _uiState.update { state ->
+                state.copy(
+                    loading = false,
+                    locked = locked,
+                    keypadField = if (locked) SetupKeypadField.Unlock else null,
+                    subdomainInput = config.subdomain,
+                    modalidades = config.modalidades,
+                    selectedPorto = config.portoSlug.takeIf { it.isNotEmpty() }?.let {
+                        Porto(
+                            id = config.portoId,
+                            slug = config.portoSlug,
+                            nome = config.portoNome,
+                            municipioCodigo = config.municipioCodigo,
+                            municipioNome = config.municipioNome,
+                        )
+                    },
+                    selectedEmbarcacao = config.embarcacaoId?.let { Embarcacao(id = it, nome = config.embarcacaoNome) },
+                    selectedTerminal = config.terminalSlug.takeIf { it.isNotEmpty() }
+                        ?.let { LocalOnibus(it, config.terminalNome.ifEmpty { it }) },
+                    selectedPaperWidth = config.printerPaperWidth,
+                    selectedLanguage = config.defaultLanguage,
+                    // Mantém o PIN atual (o operador já provou que sabe); pode apagar e trocar.
+                    pinInput = if (config.setupComplete) config.operatorPin else "",
+                )
+            }
+        }
+    }
+
+    // --- Desbloqueio (setup refeito) ----------------------------------------
+
+    fun onUnlockSubmit() {
+        val state = _uiState.value
+        if (!state.locked) return
+        if (state.unlockPinInput == savedPin) {
+            _uiState.update { it.copy(locked = false, unlockPinInput = "", unlockError = false, keypadField = null) }
+        } else {
+            _uiState.update { it.copy(unlockPinInput = "", unlockError = true) }
+        }
+    }
+
     fun onSubdomainChange(value: String) {
         _uiState.update { it.copy(subdomainInput = value, errorMessage = null) }
     }
@@ -63,12 +127,11 @@ class SetupWizardViewModel @Inject constructor(
         _uiState.update { state ->
             when (state.keypadField) {
                 // Subdomínio é sempre minúsculo e sem espaço (regra de DNS/slug).
-                SetupKeypadField.Subdomain ->
-                    if (c == ' ') state
-                    else state.copy(
-                        subdomainInput = state.subdomainInput + c.lowercaseChar(),
-                        errorMessage = null,
-                    )
+                SetupKeypadField.Subdomain -> {
+                    val ch = c.lowercaseChar()
+                    if (!Subdominio.aceita(ch)) state
+                    else state.copy(subdomainInput = state.subdomainInput + ch, errorMessage = null)
+                }
                 SetupKeypadField.PortoSearch ->
                     state.copy(portoSearchQuery = state.portoSearchQuery + c)
                 SetupKeypadField.EmbarcacaoSearch ->
@@ -81,6 +144,9 @@ class SetupWizardViewModel @Inject constructor(
                 SetupKeypadField.Pin ->
                     if (!c.isDigit() || state.pinInput.length >= MAX_PIN_LENGTH) state
                     else state.copy(pinInput = state.pinInput + c, errorMessage = null)
+                SetupKeypadField.Unlock ->
+                    if (!c.isDigit() || state.unlockPinInput.length >= MAX_PIN_LENGTH) state
+                    else state.copy(unlockPinInput = state.unlockPinInput + c, unlockError = false)
                 null -> state
             }
         }
@@ -103,6 +169,8 @@ class SetupWizardViewModel @Inject constructor(
                 }
                 SetupKeypadField.Pin ->
                     state.copy(pinInput = state.pinInput.dropLast(1))
+                SetupKeypadField.Unlock ->
+                    state.copy(unlockPinInput = state.unlockPinInput.dropLast(1), unlockError = false)
                 null -> state
             }
         }
@@ -148,19 +216,34 @@ class SetupWizardViewModel @Inject constructor(
 
     fun onAdvanceFromSubdomain() {
         val state = _uiState.value
-        if (!state.canAdvanceFromSubdomain) return
+        if (!state.canAdvanceFromSubdomain || state.step != SetupStep.Subdomain) return
+        // Marca antes do launch: toque duplo não dispara dois advance() (pularia um passo).
+        _uiState.update { it.copy(advancing = true, keypadField = null) }
+        val subdomain = state.subdomainInput.trim()
         viewModelScope.launch {
-            totemConfigRepository.setSubdomain(state.subdomainInput.trim())
-            sincronizarTema()
-            // Subdomínio pode ter mudado → listas carregadas antes podem ser de outra empresa.
-            _uiState.update {
-                it.copy(
-                    portos = PortosState.Idle,
-                    embarcacoes = EmbarcacoesState.Idle,
-                    terminais = TerminaisState.Idle,
-                )
+            val saved = runCatching {
+                if (subdomain != savedSubdomain) {
+                    totemConfigRepository.setSubdomain(subdomain)
+                    savedSubdomain = subdomain
+                    // Outra empresa: listas e escolhas da anterior não valem mais.
+                    _uiState.update {
+                        it.copy(
+                            portos = PortosState.Idle,
+                            embarcacoes = EmbarcacoesState.Idle,
+                            terminais = TerminaisState.Idle,
+                            selectedPorto = null,
+                            selectedEmbarcacao = null,
+                            selectedTerminal = null,
+                        )
+                    }
+                }
+                // Tema é opcional (falha vira isSuper = false dentro do use case).
+                runCatching { sincronizarTema() }
             }
-            advance()
+            _uiState.update {
+                it.copy(advancing = false, errorMessage = saved.exceptionOrNull()?.let { e -> e.message.orEmpty() })
+            }
+            if (saved.isSuccess && _uiState.value.step == SetupStep.Subdomain) advance()
         }
     }
 
@@ -290,6 +373,8 @@ class SetupWizardViewModel @Inject constructor(
             // Mantém a seleção se o device ainda estiver presente.
             val keep = state.selectedPrinter?.takeIf { sel ->
                 devices.any { it.vendorId == sel.vendorId && it.productId == sel.productId }
+            } ?: savedPrinter?.let { (vid, pid) ->
+                devices.firstOrNull { it.vendorId == vid && it.productId == pid }
             } ?: devices.singleOrNull()
             state.copy(printers = devices, selectedPrinter = keep)
         }
@@ -345,9 +430,10 @@ class SetupWizardViewModel @Inject constructor(
 
     fun onFinish() {
         val state = _uiState.value
-        if (!state.canFinish) return
+        if (!state.canFinish || state.isSaving) return
+        // Antes do launch: toque duplo em "Concluir" não grava duas vezes.
+        _uiState.update { it.copy(isSaving = true, errorMessage = null, keypadField = null) }
         viewModelScope.launch {
-            _uiState.update { it.copy(isSaving = true, errorMessage = null, keypadField = null) }
             runCatching {
                 completarSetup(
                     subdomain = state.subdomainInput.trim(),
@@ -367,7 +453,7 @@ class SetupWizardViewModel @Inject constructor(
             }.onSuccess {
                 _uiState.update { it.copy(isSaving = false, completed = true) }
             }.onFailure { throwable ->
-                _uiState.update { it.copy(isSaving = false, errorMessage = throwable.message) }
+                _uiState.update { it.copy(isSaving = false, errorMessage = throwable.message.orEmpty()) }
             }
         }
     }

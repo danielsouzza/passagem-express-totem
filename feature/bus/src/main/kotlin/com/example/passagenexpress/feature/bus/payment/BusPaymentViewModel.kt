@@ -146,6 +146,8 @@ class BusPaymentViewModel @Inject constructor(
             _uiState.update { it.copy(cpfErro = true) }
             return
         }
+        // Toque duplo no "Pagar agora": o 2º não gera outro Pix por cima do primeiro.
+        if (s.stage !is PagamentoStage.PrecisaCpf) return
         s.pedidoId?.let { gerarQr(it, s.cpfPagador) }
     }
 
@@ -185,9 +187,11 @@ class BusPaymentViewModel @Inject constructor(
                 // O valor cobrado é o do back; a divergência é só registrada (ver plano, D2).
                 Log.w(TAG, "Pix de ${pix.amount} diverge do total exibido $exibido (pedido $pedidoId)")
             }
-            // Expiração do back; sem ela (ou absurda), 30 min como no site.
-            val expira = pix.expiraEm?.takeIf { it.isAfter(Instant.now()) && Duration.between(Instant.now(), it).toHours() < 2 }
-                ?: Instant.now().plus(Duration.ofMinutes(PIX_TTL_MIN))
+            // No totem o QR fica no máximo PIX_TTL_MIN na tela, mesmo que o back dê mais (hoje 30 min):
+            // vale o que vencer primeiro. Expiração do back no passado/ausente = limite do totem.
+            val limiteTotem = Instant.now().plus(Duration.ofMinutes(PIX_TTL_MIN))
+            val expira = pix.expiraEm?.takeIf { it.isAfter(Instant.now()) && it.isBefore(limiteTotem) }
+                ?: limiteTotem
             aguardar(pedidoId, pix, expira)
         }
     }
@@ -197,7 +201,13 @@ class BusPaymentViewModel @Inject constructor(
         while (viewModelScope.isActive) {
             val restante = Duration.between(Instant.now(), expira).seconds
             if (restante <= 0) {
-                _uiState.update { it.copy(stage = PagamentoStage.Expirado) }
+                // Última consulta antes de declarar expirado: o cliente pode ter pago nos últimos
+                // segundos (entre dois polls) — não pode cair em "expirou" com o Pix pago.
+                if ((obterStatus(pedidoId) as? AppResult.Success)?.value == StatusPedidoOnibus.Pago) {
+                    confirmarPago()
+                } else {
+                    _uiState.update { it.copy(stage = PagamentoStage.Expirado) }
+                }
                 return
             }
             _uiState.update { it.copy(stage = PagamentoStage.Aguardando(pix, restante)) }
@@ -244,7 +254,7 @@ class BusPaymentViewModel @Inject constructor(
     companion object {
         private const val TAG = "BusPayment"
         private const val POLL_SECONDS = 10L
-        private const val PIX_TTL_MIN = 30L
+        private const val PIX_TTL_MIN = 10L
 
         /**
          * Monta o carrinho a partir da sessão: um item por passageiro em cada perna (os passageiros

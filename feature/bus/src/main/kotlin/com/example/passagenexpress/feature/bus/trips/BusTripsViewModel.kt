@@ -1,5 +1,6 @@
 package com.example.passagenexpress.feature.bus.trips
 
+import com.example.passagenexpress.core.domain.model.onibus.PrecoOnibus
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -33,6 +34,7 @@ data class BusTripsUiState(
     /** Menor data permitida (hoje na ida; a data da ida na volta). */
     val minData: LocalDate = LocalDate.now(),
     val viagens: ViagensState = ViagensState.Loading,
+    val taxaConveniencia: Double = PrecoOnibus.TAXA_PADRAO,
 )
 
 @HiltViewModel
@@ -59,9 +61,9 @@ class BusTripsViewModel @Inject constructor(
         val origem = s.origem?.nome.orEmpty()
         val destino = s.destino?.nome.orEmpty()
         return if (sentido == Sentido.Ida) {
-            BusTripsUiState(sentido, origem, destino, s.dataIda, LocalDate.now())
+            BusTripsUiState(sentido, origem, destino, s.dataIda, LocalDate.now(), taxaConveniencia = s.taxaConveniencia)
         } else {
-            BusTripsUiState(sentido, destino, origem, s.dataVolta ?: s.dataIda, s.dataIda)
+            BusTripsUiState(sentido, destino, origem, s.dataVolta ?: s.dataIda, s.dataIda, taxaConveniencia = s.taxaConveniencia)
         }
     }
 

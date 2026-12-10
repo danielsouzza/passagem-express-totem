@@ -1,5 +1,7 @@
 package com.example.passagenexpress.core.designsystem.component
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,8 +12,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -38,12 +43,27 @@ fun TotemConfirmDialog(
         onDismissRequest = onPrimary,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        // Entrada: fade + leve crescimento (0,94 → 1), curta. Indica "isto apareceu por cima".
+        val motion = TotemTheme.motion
+        val appear = remember { Animatable(0f) }
+        LaunchedEffect(Unit) {
+            appear.animateTo(1f, tween(motion.durationBase, easing = motion.easeOut))
+        }
         ProvideDialogLocale {
             Surface(
                 shape = RoundedCornerShape(TotemTheme.dimens.radiusXl),
                 color = TotemPalette.Paper,
                 shadowElevation = 12.dp,
-                modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(0.9f),
+                modifier = Modifier
+                    .graphicsLayer {
+                        val t = appear.value
+                        alpha = t
+                        val s = 0.94f + 0.06f * t
+                        scaleX = s
+                        scaleY = s
+                    }
+                    .widthIn(max = 640.dp)
+                    .fillMaxWidth(0.9f),
             ) {
                 Column(
                     modifier = Modifier.padding(TotemTheme.dimens.space32),

@@ -95,7 +95,7 @@
     <string name="bus_error_name">Informe nome e sobrenome, só com letras</string>
     <string name="bus_error_name_long">Nome muito longo (máximo de 60 caracteres)</string>
     <string name="bus_error_date">Data inválida</string>
-    <string name="bus_error_phone">Telefone inválido (com DDD)</string>
+    <string name="bus_error_phone">Telefone inválido. Confira o DDD e o número</string>
     <string name="bus_error_email">E-mail inválido</string>
 
     <!-- Pagamento -->
@@ -171,7 +171,6 @@
     <string name="bus_search_origin_placeholder">Toque para escolher a origem</string>
     <string name="bus_search_destination_placeholder">Toque para escolher o destino</string>
     <string name="bus_search_origin_hint">Digite a cidade de origem</string>
-    <string name="bus_search_origin_suggested">Sugestão deste totem</string>
     <string name="bus_search_pick_origin_title">De onde você vai sair?</string>
     <string name="bus_search_pick_destination_title">Para onde você vai?</string>
     <string name="bus_search_swap">Inverter origem e destino</string>
@@ -192,4 +191,25 @@
     </plurals>
     <string name="bus_method_pix">Pix</string>
     <string name="bus_method_pix_hint">QR Code ou Copia e Cola</string>
+    <!-- Revisão UX (doc ux-analise-totem) -->
+    <string name="bus_per_person">por pessoa</string>
+    <string name="bus_duration_label">Duração: %1$s</string>
+    <string name="bus_duration_h">%1$d h</string>
+    <string name="bus_duration_m">%1$d min</string>
+    <string name="bus_duration_hm">%1$d h %2$d min</string>
+    <string name="bus_partial_total">Total parcial</string>
+    <plurals name="bus_seats_selected_count">
+        <item quantity="one">%1$d poltrona: %2$s</item>
+        <item quantity="other">%1$d poltronas: %2$s</item>
+    </plurals>
+    <string name="bus_dismiss">Fechar aviso</string>
+    <string name="bus_pix_step_1">Abra o app do seu banco</string>
+    <string name="bus_pix_step_2">Escolha Pix e depois “Pagar com QR Code”</string>
+    <string name="bus_pix_step_3">Aponte a câmera do celular para o código acima</string>
+    <string name="bus_lookup_confirm_title">É você?</string>
+    <string name="bus_lookup_confirm_message">Encontramos um cadastro com este documento. Se for você, preenchemos seus dados.</string>
+    <string name="bus_lookup_confirm_documento">Documento:</string>
+    <string name="bus_lookup_confirm_telefone">Telefone:</string>
+    <string name="bus_lookup_confirm_yes">Sim, sou eu</string>
+    <string name="bus_lookup_confirm_no">Não sou eu</string>
 </resources>

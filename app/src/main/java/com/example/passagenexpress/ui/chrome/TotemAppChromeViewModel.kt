@@ -4,13 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.passagenexpress.core.domain.model.AppLanguage
 import com.example.passagenexpress.core.domain.usecase.ObservarTotemConfigUseCase
-import com.example.passagenexpress.core.domain.usecase.SetLanguageUseCase
+import com.example.passagenexpress.ui.locale.SessionLanguage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class TotemAppChromeState(
@@ -21,11 +20,13 @@ data class TotemAppChromeState(
 @HiltViewModel
 class TotemAppChromeViewModel @Inject constructor(
     observarTotemConfig: ObservarTotemConfigUseCase,
-    private val setLanguage: SetLanguageUseCase,
+    private val sessionLanguage: SessionLanguage,
 ) : ViewModel() {
 
-    val state: StateFlow<TotemAppChromeState> = observarTotemConfig()
-        .map { config ->
+    val state: StateFlow<TotemAppChromeState> = combine(
+        observarTotemConfig(),
+        sessionLanguage.value,
+    ) { config, escolhido ->
             TotemAppChromeState(
                 // Sem porto (totem a bordo): mostra o nome da embarcação no lugar do porto.
                 // Totem só rodoviário: sem local na barra (vazio esconde a pílula de local).
@@ -34,7 +35,7 @@ class TotemAppChromeViewModel @Inject constructor(
                 } else {
                     ""
                 },
-                language = config.defaultLanguage,
+                language = escolhido ?: config.defaultLanguage,
             )
         }
         .stateIn(
@@ -43,7 +44,8 @@ class TotemAppChromeViewModel @Inject constructor(
             initialValue = TotemAppChromeState(),
         )
 
+    /** Troca só o idioma desta compra; o padrão do totem (configurações) não muda. */
     fun onLanguageChange(language: AppLanguage) {
-        viewModelScope.launch { setLanguage(language) }
+        sessionLanguage.set(language)
     }
 }

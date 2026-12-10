@@ -98,4 +98,6 @@
     <string name="settings_metodo_cartao_desc">Credit or debit on the card machine</string>
     <string name="settings_metodo_min">At least one payment method stays active in each mode.</string>
     <string name="settings_metodo_unico_suportado">For now, this mode only accepts %1$s.</string>
+    <string name="settings_subdomain_invalid">Use only lowercase letters, numbers and hyphens (no hyphen at the start or end).</string>
+    <string name="settings_subdomain_change_warning">After switching company, review the port, vessel and terminal: the current ones belong to the previous company.</string>
 </resources>

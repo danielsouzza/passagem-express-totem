@@ -1,5 +1,6 @@
 package com.example.passagenexpress.core.designsystem.component
 
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -177,7 +178,7 @@ fun TotemScrollFadeBox(
 /** Seta ↓ que "cutuca" pra baixo, chamando atenção pra rolagem. */
 @Composable
 private fun ScrollMoreArrow(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val nudge by rememberInfiniteTransition(label = "scrollFadeArrow").animateFloat(
+    val nudge = rememberInfiniteTransition(label = "scrollFadeArrow").animateFloat(
         initialValue = 0f,
         targetValue = 6f,
         animationSpec = infiniteRepeatable(
@@ -189,7 +190,8 @@ private fun ScrollMoreArrow(onClick: () -> Unit, modifier: Modifier = Modifier) 
     Surface(
         onClick = onClick,
         modifier = modifier
-            .offset(y = nudge.dp)
+            // Lido na fase de layout (offset com lambda): não recompõe a cada quadro.
+            .offset { IntOffset(0, nudge.value.dp.roundToPx()) }
             .size(44.dp),
         shape = CircleShape,
         color = TotemPalette.Primary100,

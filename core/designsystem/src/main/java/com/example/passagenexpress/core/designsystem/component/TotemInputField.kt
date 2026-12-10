@@ -1,5 +1,6 @@
 package com.example.passagenexpress.core.designsystem.component
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -130,7 +131,8 @@ fun TotemInputField(
 @Composable
 private fun BlinkingCaret() {
     val transition = rememberInfiniteTransition(label = "caret")
-    val alpha by transition.animateFloat(
+    // State lido só no desenho (graphicsLayer): o piscar não recompõe o campo a cada quadro.
+    val alpha = transition.animateFloat(
         initialValue = 1f,
         targetValue = 0f,
         animationSpec = infiniteRepeatable(
@@ -144,7 +146,8 @@ private fun BlinkingCaret() {
             .padding(start = 2.dp)
             .width(2.dp)
             .height(22.dp)
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = alpha)),
+            .graphicsLayer { this.alpha = alpha.value }
+            .background(MaterialTheme.colorScheme.primary),
     )
 }
 

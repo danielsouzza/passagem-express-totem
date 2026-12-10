@@ -5,6 +5,7 @@
     <string name="trip_subtitle_origin">Saindo de %1$s</string>
     <string name="trip_loading">Buscando viagens…</string>
     <string name="trip_error_title">Falha ao buscar viagens</string>
+    <string name="trip_error_message">Não foi possível carregar as viagens. Tente novamente.</string>
     <string name="trip_filter_destinations_error">Não foi possível carregar os destinos. Tente novamente.</string>
     <string name="trip_empty_title">Sem viagens nesta data</string>
     <string name="trip_empty_message">Não há viagens disponíveis para a data selecionada.</string>

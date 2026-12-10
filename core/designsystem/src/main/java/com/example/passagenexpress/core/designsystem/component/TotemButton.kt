@@ -1,6 +1,7 @@
 package com.example.passagenexpress.core.designsystem.component
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -51,10 +53,14 @@ fun TotemPrimaryButton(
     val disabled = TotemPalette.PaperDim
     val onContent = TotemPalette.Paper
     val onDisabled = TotemPalette.InkMuted
+    val interactionSource = remember { MutableInteractionSource() }
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.heightIn(min = TotemTheme.dimens.ctaHeight),
+        interactionSource = interactionSource,
+        modifier = modifier
+            .totemPressScale(interactionSource, enabled)
+            .heightIn(min = TotemTheme.dimens.ctaHeight),
         shape = RoundedCornerShape(TotemTheme.dimens.radiusPill),
         contentPadding = PaddingValues(
             horizontal = TotemTheme.dimens.space36,
@@ -176,10 +182,14 @@ private fun TotemTextActionButton(
     color: androidx.compose.ui.graphics.Color = TotemPalette.Accent,
 ) {
     // Contorno azul em pílula: par "outline" do Avançar sólido (mesma cor, mesma altura).
+    val interactionSource = remember { MutableInteractionSource() }
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.heightIn(min = TotemTheme.dimens.ctaHeight),
+        interactionSource = interactionSource,
+        modifier = modifier
+            .totemPressScale(interactionSource, enabled)
+            .heightIn(min = TotemTheme.dimens.ctaHeight),
         shape = RoundedCornerShape(TotemTheme.dimens.radiusPill),
         border = BorderStroke(1.5.dp, if (enabled) color else TotemPalette.Outline),
         contentPadding = PaddingValues(

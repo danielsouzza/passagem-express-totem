@@ -177,7 +177,7 @@ private fun TripContent(
                 TripsState.Loading -> TotemLoading(label = stringRes(R.string.trip_loading))
                 is TripsState.Error -> TotemErrorState(
                     title = stringRes(R.string.trip_error_title),
-                    message = trips.message,
+                    message = trips.message ?: stringRes(R.string.trip_error_message),
                     actionLabel = stringRes(R.string.trip_retry),
                     onAction = onRetry,
                 )

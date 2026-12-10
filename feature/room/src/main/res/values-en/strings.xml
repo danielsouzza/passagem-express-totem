@@ -5,6 +5,7 @@
     <string name="room_subtitle_route">%1$s → %2$s</string>
     <string name="room_loading">Loading data…</string>
     <string name="room_error_title">Failed to load spots</string>
+    <string name="room_error_message">We couldn\'t load the spots. Please try again.</string>
     <string name="room_error_transient">Could not complete the action. Please try again.</string>
     <string name="room_retry">Try again</string>
     <string name="room_back">Back</string>

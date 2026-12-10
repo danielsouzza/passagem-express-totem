@@ -5,6 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.example.passagenexpress.core.designsystem.component.ProvideDialogLocale
+import com.example.passagenexpress.core.designsystem.component.TotemCancelButton
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.DirectionsBoat
 import androidx.compose.ui.platform.LocalConfiguration
@@ -106,7 +111,7 @@ fun PaymentScreen(
             state = state,
             onCancel = viewModel::onCancelarPagamento,
             onRetryPix = viewModel::onGerarPix,
-            onRetryCard = viewModel::onPagarComCartao,
+            onRetryCard = viewModel::onRetryCard,
         )
         return
     }
@@ -129,6 +134,14 @@ fun PaymentScreen(
         onSelectInstallments = viewModel::onSelectInstallments,
         onBack = onBack,
     )
+    if (state.selectedMethod == PaymentMethod.Card && state.card.confirmOpen) {
+        CardConfirmDialog(
+            total = state.total,
+            options = state.card.options,
+            onConfirm = viewModel::onConfirmarCartao,
+            onDismiss = viewModel::onFecharConfirmacaoCartao,
+        )
+    }
 }
 
 /**
@@ -141,21 +154,24 @@ private fun isWaitingActive(state: PaymentUiState): Boolean = when (state.select
 }
 
 /**
- * Inatividade (C1): cartão em andamento ou pagamento aprovado não disparam o "Ainda está aí?"
- * (o cliente está na maquininha ou indo pra impressão). Pix aguardando: 90 s sem toque.
- * Demais estados: padrão da rota (60 s).
+ * Inatividade (C1): cobrança em andamento ou pagamento aprovado não disparam o "Ainda está aí?".
+ * - Cartão: o cliente está na maquininha (o timer do cartão governa e cancela a cobrança).
+ * - Pix com QR na tela: o cliente está no app do banco, sem tocar no totem. Antes eram 90 s, e a
+ *   volta ao início no meio do pagamento matava o polling — o Pix caía e o bilhete não saía. O
+ *   próprio QR expira em 10 min e a tela de expirado volta sozinha ao início.
+ * Demais estados (inclui "cancele na maquininha"/"maquininha ocupada": a pendência fica guardada
+ * e a próxima cobrança confere antes): padrão da rota.
  */
 private fun inactivityRuleFor(state: PaymentUiState): InactivityRule? = when {
     state.paymentApproved != null -> InactivityRule.Disabled
     state.selectedMethod == PaymentMethod.Card && state.card.stage.let {
-        it is CardStage.Creating || it is CardStage.Waiting || it is CardStage.Processing || it is CardStage.Success
+        it is CardStage.Checking || it is CardStage.Creating || it is CardStage.Waiting ||
+            it is CardStage.Processing || it is CardStage.Success || it is CardStage.Canceling
     } -> InactivityRule.Disabled
     state.selectedMethod == PaymentMethod.Pix && (state.pixStage is PixStage.Active || state.pixStage is PixStage.Generating) ->
-        InactivityRule.Timeout(PIX_INACTIVITY_MS)
+        InactivityRule.Disabled
     else -> null
 }
-
-private const val PIX_INACTIVITY_MS = 90_000L
 private const val PIX_EXPIRED_EXIT_MS = 15_000L
 
 /** Tempo que a tela de "Compra aprovada" fica visível antes de ir pra impressão. */
@@ -1035,6 +1051,106 @@ private fun PixHeader() {
                 style = MaterialTheme.typography.bodyMedium,
                 color = TotemPalette.InkMuted,
             )
+        }
+    }
+}
+
+/**
+ * Confirmação antes de acionar a maquininha: explica que a cobrança vai aparecer nela e mostra o
+ * valor em destaque para o cliente conferir. Se a maquininha mostrar outro valor, é cobrança de
+ * outra pessoa — não pagar.
+ */
+@Composable
+private fun CardConfirmDialog(
+    total: Double,
+    options: CardOptions,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        ProvideDialogLocale {
+            Surface(
+                shape = RoundedCornerShape(TotemTheme.dimens.radiusXl),
+                color = TotemPalette.Paper,
+                shadowElevation = 12.dp,
+                modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(0.9f),
+            ) {
+                Column(
+                    modifier = Modifier.padding(TotemTheme.dimens.space32),
+                    verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space20),
+                ) {
+                    Text(
+                        text = stringRes(R.string.payment_card_confirm_title),
+                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                        color = TotemPalette.Ink,
+                    )
+                    Text(
+                        text = stringRes(R.string.payment_card_confirm_message),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TotemPalette.Ink2,
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(TotemTheme.dimens.radiusLg),
+                        color = TotemPalette.AccentTint,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(TotemTheme.dimens.space20),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space4),
+                        ) {
+                            Text(
+                                text = stringRes(R.string.payment_waiting_card_check_amount).uppercase(),
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.5.sp,
+                                ),
+                                color = TotemPalette.InkMuted,
+                            )
+                            Text(
+                                text = formatMoney(total),
+                                style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                color = TotemPalette.Ink,
+                            )
+                            Text(
+                                text = when {
+                                    options.type == CardType.Debit -> stringRes(R.string.payment_card_type_debit)
+                                    options.installments <= 1 -> stringRes(R.string.payment_card_type_credit) +
+                                        " · " + stringRes(R.string.payment_card_installments_single)
+                                    else -> stringRes(R.string.payment_card_type_credit) + " · " +
+                                        stringResFmt(
+                                            R.string.payment_card_installments_preview,
+                                            options.installments,
+                                            formatMoney(total / options.installments),
+                                        )
+                                },
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = TotemPalette.Ink2,
+                            )
+                        }
+                    }
+                    Text(
+                        text = stringRes(R.string.payment_card_confirm_warning),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = TotemPalette.WarningDark,
+                    )
+                    TotemPrimaryButton(
+                        text = stringRes(R.string.payment_card_confirm_send),
+                        onClick = onConfirm,
+                        trailingArrow = false,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    TotemCancelButton(
+                        text = stringRes(R.string.payment_card_confirm_back),
+                        onClick = onDismiss,
+                        danger = false,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
         }
     }
 }

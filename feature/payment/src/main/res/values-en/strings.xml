@@ -44,8 +44,8 @@
     <string name="payment_retry">Try again</string>
     <string name="payment_pay_again">Generate new PIX</string>
     <string name="payment_card_pay">Pay by card</string>
-    <string name="payment_card_terminal_warning_title">Check the card reader before paying</string>
-    <string name="payment_card_terminal_warning">If there\'s a pending charge on the terminal screen, cancel it on the terminal before continuing.</string>
+    <string name="payment_card_terminal_warning_title">Check the amount on the card reader</string>
+    <string name="payment_card_terminal_warning">The charge will appear on the card reader next to you. Only pay if the amount matches this screen. If a different amount appears, do not pay: cancel it on the reader.</string>
     <string name="payment_card_creating">Sending charge to the card reader…</string>
     <string name="payment_card_waiting_title">Pay on the reader next to you</string>
     <string name="payment_card_waiting_hint">Insert, tap, or swipe your card</string>
@@ -92,4 +92,19 @@
     <string name="payment_cancel_confirm_title">Cancel the payment?</string>
     <string name="payment_cancel_confirm_message">If you have already paid, please wait for the confirmation on this screen.</string>
     <string name="payment_cancel_confirm_keep">Keep waiting</string>
+    <string name="payment_card_confirm_title">Pay on the card reader</string>
+    <string name="payment_card_confirm_message">We will send the charge to the card reader next to the kiosk. It will appear on the reader\'s screen.</string>
+    <string name="payment_card_confirm_warning">Check: the reader must show this same amount. If it shows a different amount, do not pay.</string>
+    <string name="payment_card_confirm_send">Send to the card reader</string>
+    <string name="payment_card_confirm_back">Back</string>
+    <string name="payment_waiting_card_check_amount">The reader must show</string>
+    <string name="payment_card_checking_terminal">Checking the card reader…</string>
+    <string name="payment_card_canceling">Canceling the charge on the card reader…</string>
+    <string name="payment_card_terminal_busy_title">The card reader has another charge</string>
+    <string name="payment_card_terminal_busy_message">Do not pay what is on the card reader now. Cancel the charge on the reader itself (tap Cancel or X) or wait 1 minute and tap Try again.</string>
+    <string name="payment_card_terminal_busy_retry">Try again</string>
+    <string name="payment_card_cancel_on_terminal_title">Cancel on the card reader</string>
+    <string name="payment_card_cancel_on_terminal_message">The charge may still be on the card reader\'s screen. Cancel it on the reader itself: tap Cancel or X. If you have already paid, please wait: your ticket will come out on this screen.</string>
+    <string name="payment_card_cancel_on_terminal_done">I canceled on the reader</string>
+    <string name="payment_card_terminal_unavailable">We could not send the charge to the card reader. Check that it is on and has no other charge on screen and try again.</string>
 </resources>

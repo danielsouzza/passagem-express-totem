@@ -42,7 +42,7 @@ class TripViewModel @Inject constructor(
     private var searchJob: Job? = null
 
     init {
-        viewModelScope.launch { search() }
+        searchJob = viewModelScope.launch { search() }
     }
 
     fun onPreviousDate() {
@@ -58,6 +58,8 @@ class TripViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 date = proxima.dataEmbarque,
+                // Sai do irrestrito: senão a busca ignora a data escolhida.
+                dataIrrestrita = false,
                 trips = TripsState.Loading,
             )
         }
@@ -67,7 +69,9 @@ class TripViewModel @Inject constructor(
 
     fun onRetry() {
         _uiState.update { it.copy(trips = TripsState.Loading) }
-        viewModelScope.launch { search() }
+        // Cancela a busca anterior: toque duplo ou resposta atrasada não sobrescreve a nova.
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch { search() }
     }
 
     /** Modal só de data — não precisa de rede. */
@@ -204,7 +208,7 @@ class TripViewModel @Inject constructor(
                 )
             }
             is AppResult.Failure -> _uiState.update {
-                it.copy(trips = TripsState.Error(result.error.message ?: "Não foi possível carregar as viagens. Tente novamente."))
+                it.copy(trips = TripsState.Error(result.error.message))
             }
         }
     }

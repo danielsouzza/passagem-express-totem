@@ -11,7 +11,4 @@
     <string name="idle_choice_bus">Ônibus</string>
     <string name="idle_choice_bus_desc">Viagens rodoviárias para todo o Brasil</string>
     <string name="idle_choice_cta">Comprar passagem</string>
-    <string name="idle_hero_boat">Passagem de barco</string>
-    <string name="idle_hero_bus">Passagem de ônibus</string>
-    <string name="idle_hero_payment">Pix ou cartão</string>
 </resources>

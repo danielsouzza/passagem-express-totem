@@ -97,7 +97,7 @@
     <string name="bus_error_name">Enter first and last name, letters only</string>
     <string name="bus_error_name_long">Name too long (60 characters max)</string>
     <string name="bus_error_date">Invalid date</string>
-    <string name="bus_error_phone">Invalid phone (include area code)</string>
+    <string name="bus_error_phone">Invalid phone. Check the area code and number</string>
     <string name="bus_error_email">Invalid e-mail</string>
 
     <!-- Payment -->
@@ -173,7 +173,6 @@
     <string name="bus_search_origin_placeholder">Tap to choose the origin</string>
     <string name="bus_search_destination_placeholder">Tap to choose the destination</string>
     <string name="bus_search_origin_hint">Type the origin city</string>
-    <string name="bus_search_origin_suggested">Suggested by this kiosk</string>
     <string name="bus_search_pick_origin_title">Where are you leaving from?</string>
     <string name="bus_search_pick_destination_title">Where are you going?</string>
     <string name="bus_search_swap">Swap origin and destination</string>
@@ -194,4 +193,25 @@
     </plurals>
     <string name="bus_method_pix">Pix</string>
     <string name="bus_method_pix_hint">QR Code or Copy &amp; Paste</string>
+    <!-- UX review (ux-analise-totem doc) -->
+    <string name="bus_per_person">per person</string>
+    <string name="bus_duration_label">Duration: %1$s</string>
+    <string name="bus_duration_h">%1$d h</string>
+    <string name="bus_duration_m">%1$d min</string>
+    <string name="bus_duration_hm">%1$d h %2$d min</string>
+    <string name="bus_partial_total">Subtotal</string>
+    <plurals name="bus_seats_selected_count">
+        <item quantity="one">%1$d seat: %2$s</item>
+        <item quantity="other">%1$d seats: %2$s</item>
+    </plurals>
+    <string name="bus_dismiss">Close message</string>
+    <string name="bus_pix_step_1">Open your bank app</string>
+    <string name="bus_pix_step_2">Choose Pix, then “Pay with QR Code”</string>
+    <string name="bus_pix_step_3">Point your phone camera at the code above</string>
+    <string name="bus_lookup_confirm_title">Is this you?</string>
+    <string name="bus_lookup_confirm_message">We found a record for this document. If it is you, we will fill in your details.</string>
+    <string name="bus_lookup_confirm_documento">Document:</string>
+    <string name="bus_lookup_confirm_telefone">Phone:</string>
+    <string name="bus_lookup_confirm_yes">Yes, it is me</string>
+    <string name="bus_lookup_confirm_no">Not me</string>
 </resources>

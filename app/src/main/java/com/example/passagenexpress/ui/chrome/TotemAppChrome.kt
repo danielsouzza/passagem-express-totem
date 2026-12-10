@@ -27,6 +27,7 @@ fun TotemAppChrome(
     viewModel: TotemAppChromeViewModel = hiltViewModel(),
     onHomeClick: (() -> Unit)? = null,
     onCancel: (() -> Unit)? = null,
+    coBrand: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -40,6 +41,7 @@ fun TotemAppChrome(
         language = state.language.toOption(),
         onLanguageChange = { option -> viewModel.onLanguageChange(option.toDomain()) },
         onHomeClick = onHomeClick,
+        coBrand = coBrand,
     )
 
     CompositionLocalProvider(

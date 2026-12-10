@@ -1,5 +1,7 @@
 package com.example.passagenexpress.feature.bus.search
 
+import com.example.passagenexpress.core.domain.model.onibus.PrecoOnibus
+import com.example.passagenexpress.core.domain.repository.EmpresaRepository
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.passagenexpress.core.common.result.AppResult
@@ -39,7 +41,7 @@ sealed interface LocaisState {
  */
 data class BusSearchUiState(
     val origem: LocalOnibus? = null,
-    /** Terminal configurado no totem — exibido como "sugestão" quando é a origem atual. */
+    /** Terminal configurado no totem: já vem como origem e volta como atalho se o cliente remover. */
     val origemSugerida: LocalOnibus? = null,
     val destino: LocalOnibus? = null,
     /** Campo em edição no seletor; null = formulário visível. */
@@ -54,9 +56,6 @@ data class BusSearchUiState(
 
     val canSearch: Boolean
         get() = origem != null && destino != null && !mesmoLocal
-
-    val origemEhSugestao: Boolean
-        get() = origem != null && origem.slug == origemSugerida?.slug
 }
 
 @HiltViewModel
@@ -64,6 +63,7 @@ class BusSearchViewModel @Inject constructor(
     private val observarTotemConfig: ObservarTotemConfigUseCase,
     private val buscarTerminais: BuscarTerminaisUseCase,
     private val session: BusSaleSession,
+    private val empresaRepository: EmpresaRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(BusSearchUiState())
@@ -81,6 +81,14 @@ class BusSearchViewModel @Inject constructor(
             session.iniciar(sugerida)
             _uiState.update { it.copy(origem = sugerida, origemSugerida = sugerida) }
         }
+        // Taxa de conveniência do ônibus vem do tema (`taxa_conveniencia_onibus`, em %), como no
+        // site. Busca a cada venda pra refletir mudança no backend sem novo build; falha mantém a
+        // última taxa conhecida (ou a padrão).
+        viewModelScope.launch {
+            val tema = empresaRepository.buscarTema() as? AppResult.Success
+            PrecoOnibus.taxaDePercentual(tema?.value?.taxaConvenienciaOnibus)
+                ?.let(session::setTaxaConveniencia)
+        }
     }
 
     // --- Seletor de local -------------------------------------------------
@@ -97,6 +105,8 @@ class BusSearchViewModel @Inject constructor(
     }
 
     fun onKeypadChar(c: Char) {
+        // Nome de cidade não passa disso; evita texto infinito no campo.
+        if (_uiState.value.query.length >= MAX_QUERY) return
         _uiState.update { it.copy(query = it.query + c) }
         scheduleSearch()
     }
@@ -123,7 +133,15 @@ class BusSearchViewModel @Inject constructor(
         searchJob = viewModelScope.launch {
             if (debounce) delay(SEARCH_DEBOUNCE_MS)
             _uiState.update { it.copy(resultados = LocaisState.Loading) }
-            when (val result = buscarTerminais(query)) {
+            val primeiro = buscarTerminais(query)
+            // Acento: se o back não achar "Manacapurú"/"SÃO PAULO", tenta de novo sem acento.
+            val semAcento = semAcentos(query)
+            val result = if (primeiro is AppResult.Success && primeiro.value.isEmpty() && semAcento != query) {
+                buscarTerminais(semAcento)
+            } else {
+                primeiro
+            }
+            when (result) {
                 is AppResult.Success -> _uiState.update { it.copy(resultados = LocaisState.Loaded(result.value)) }
                 is AppResult.Failure -> _uiState.update {
                     it.copy(resultados = LocaisState.Error(result.error.message.orEmpty()))
@@ -134,6 +152,7 @@ class BusSearchViewModel @Inject constructor(
 
     /** Escolheu um local no seletor: grava no campo em edição e volta pro formulário. */
     fun onLocalSelecionado(local: LocalOnibus) {
+        searchJob?.cancel()
         _uiState.update {
             when (it.editando) {
                 CampoLocal.Origem -> it.copy(origem = local)
@@ -176,5 +195,10 @@ class BusSearchViewModel @Inject constructor(
 
     private companion object {
         const val SEARCH_DEBOUNCE_MS = 400L
+        const val MAX_QUERY = 40
     }
 }
+
+/** "São Paulo" → "Sao Paulo" (busca tolerante a acento). */
+internal fun semAcentos(texto: String): String =
+    java.text.Normalizer.normalize(texto, java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")

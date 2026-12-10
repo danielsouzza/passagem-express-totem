@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
@@ -41,8 +42,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.passagenexpress.core.designsystem.component.TotemAlphaKeypad
@@ -161,11 +163,23 @@ private fun Formulario(state: BusSearchUiState, viewModel: BusSearchViewModel) {
     ) {
         RotaCard(state = state, viewModel = viewModel)
         if (state.mesmoLocal) {
-            Text(
-                text = stringResource(R.string.bus_search_same_place),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.error,
-            )
+            // P8/P9/R8: erro com ícone, 18 sp — explica por que "Buscar viagens" está desligado.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space8),
+            ) {
+                Icon(
+                    Icons.Filled.ErrorOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(28.dp),
+                )
+                Text(
+                    text = stringResource(R.string.bus_search_same_place),
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
         }
         DataSection(state = state, viewModel = viewModel)
     }
@@ -177,7 +191,7 @@ private fun RotaCard(state: BusSearchUiState, viewModel: BusSearchViewModel) {
         modifier = Modifier.fillMaxWidth(),
         color = TotemPalette.Paper,
         shape = RoundedCornerShape(TotemTheme.dimens.radiusLg),
-        border = BorderStroke(1.5.dp, TotemPalette.Hairline),
+        border = BorderStroke(1.5.dp, TotemPalette.Outline),
     ) {
         // Botão de inverter no meio do card, em cima da linha que separa origem e destino.
         Box(contentAlignment = Alignment.Center) {
@@ -187,7 +201,6 @@ private fun RotaCard(state: BusSearchUiState, viewModel: BusSearchViewModel) {
                     label = stringResource(R.string.bus_search_origin_label),
                     placeholder = stringResource(R.string.bus_search_origin_placeholder),
                     valor = state.origem?.nome,
-                    badge = if (state.origemEhSugestao) stringResource(R.string.bus_search_origin_suggested) else null,
                     onClick = { viewModel.onAbrirSeletor(CampoLocal.Origem) },
                     onRemover = viewModel::onRemoverOrigem,
                     digitando = if (state.editando == CampoLocal.Origem) state.query else null,
@@ -200,7 +213,6 @@ private fun RotaCard(state: BusSearchUiState, viewModel: BusSearchViewModel) {
                     label = stringResource(R.string.bus_search_destination_label),
                     placeholder = stringResource(R.string.bus_search_destination_placeholder),
                     valor = state.destino?.nome,
-                    badge = null,
                     onClick = { viewModel.onAbrirSeletor(CampoLocal.Destino) },
                     onRemover = viewModel::onRemoverDestino,
                     digitando = if (state.editando == CampoLocal.Destino) state.query else null,
@@ -208,14 +220,16 @@ private fun RotaCard(state: BusSearchUiState, viewModel: BusSearchViewModel) {
                     onLimpar = viewModel::onClearQuery,
                 )
             }
-            // Inverter origem e destino. Fundo sólido + borda pra "cortar" a linha por trás.
+            // Inverter origem e destino. Por cima de tudo, com anel branco grosso que "corta" o
+            // divisor e o contorno azul do campo em foco.
             IconButton(
                 onClick = viewModel::onInverter,
                 enabled = state.origem != null || state.destino != null,
                 modifier = Modifier
-                    .size(48.dp)
+                    .zIndex(1f)
+                    .size(52.dp)
                     .background(TotemPalette.Primary100, CircleShape)
-                    .border(2.dp, TotemPalette.Paper, CircleShape),
+                    .border(4.dp, TotemPalette.Paper, CircleShape),
             ) {
                 Icon(
                     Icons.Filled.SwapVert,
@@ -233,7 +247,6 @@ private fun CampoLocalRow(
     label: String,
     placeholder: String,
     valor: String?,
-    badge: String?,
     onClick: () -> Unit,
     onRemover: () -> Unit,
     /** Texto sendo digitado no teclado (campo em edição) ou null. */
@@ -242,57 +255,51 @@ private fun CampoLocalRow(
     onLimpar: () -> Unit = {},
 ) {
     val editando = digitando != null
+    // Foco = contorno azul de 3 dp recuado do card (mesmo sinal do TotemInputField), sem fundo.
+    // O recuo de 6 dp vale sempre, então o texto não pula ao entrar/sair do foco.
+    val shape = RoundedCornerShape(16.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 96.dp)
-            .background(if (editando) TotemPalette.AccentTint else Color.Transparent)
+            .padding(6.dp)
+            .then(if (editando) Modifier.border(3.dp, TotemPalette.Accent, shape) else Modifier)
+            .clip(shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = TotemTheme.dimens.space20, vertical = TotemTheme.dimens.space16),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space16),
     ) {
-        Icon(icon, contentDescription = null, tint = TotemPalette.Accent, modifier = Modifier.size(32.dp))
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (editando) TotemPalette.Accent else TotemPalette.Ink2,
+            modifier = Modifier.size(32.dp),
+        )
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space8),
-            ) {
-                Text(
-                    text = label.uppercase(),
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = TotemPalette.InkMuted,
-                )
-                if (badge != null) {
-                    Text(
-                        text = badge,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = TotemPalette.HighlightInk,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(TotemTheme.dimens.radiusPill))
-                            .background(TotemPalette.HighlightTint)
-                            .padding(horizontal = 10.dp, vertical = 2.dp),
-                    )
-                }
-            }
+            Text(
+                text = label.uppercase(),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = if (editando) TotemPalette.Accent else TotemPalette.Ink2,
+            )
             if (editando) {
                 // Cursor azul fixo indicando o campo em digitação.
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (digitando.isNullOrEmpty()) {
-                        Box(Modifier.width(2.dp).height(28.dp).background(TotemPalette.Accent))
+                        Box(Modifier.width(3.dp).height(32.dp).background(TotemPalette.Accent))
                     }
                     Text(
                         text = digitando.orEmpty().ifEmpty { hintDigitando },
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontWeight = if (digitando.isNullOrEmpty()) FontWeight.Normal else FontWeight.Bold,
                         ),
-                        color = if (digitando.isNullOrEmpty()) TotemPalette.InkMuted else TotemPalette.Ink,
+                        color = if (digitando.isNullOrEmpty()) TotemPalette.Ink2 else TotemPalette.Ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (!digitando.isNullOrEmpty()) {
-                        Box(Modifier.width(2.dp).height(28.dp).background(TotemPalette.Accent))
+                        Box(Modifier.width(3.dp).height(32.dp).background(TotemPalette.Accent))
                     }
                 }
             } else {
@@ -301,7 +308,7 @@ private fun CampoLocalRow(
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontWeight = if (valor != null) FontWeight.Bold else FontWeight.Normal,
                     ),
-                    color = if (valor != null) TotemPalette.Ink else TotemPalette.InkMuted,
+                    color = if (valor != null) TotemPalette.Ink else TotemPalette.Ink2,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -338,7 +345,7 @@ private fun DataSection(state: BusSearchUiState, viewModel: BusSearchViewModel) 
         modifier = Modifier.fillMaxWidth(),
         color = TotemPalette.Paper,
         shape = RoundedCornerShape(TotemTheme.dimens.radiusLg),
-        border = BorderStroke(1.5.dp, TotemPalette.Hairline),
+        border = BorderStroke(1.5.dp, TotemPalette.Outline),
     ) {
         Box(
             modifier = Modifier
@@ -380,18 +387,6 @@ private fun ResultadosLocal(
     ) {
         when (val resultados = state.resultados) {
             LocaisState.Idle -> {
-                // Atalho: com a origem sugerida removida, oferece ela de volta sem digitar.
-                val sugerida = state.origemSugerida
-                if (campo == CampoLocal.Origem && sugerida != null && sugerida.slug != outroSlug) {
-                    Text(
-                        text = stringResource(R.string.bus_search_origin_suggested),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = TotemPalette.InkMuted,
-                    )
-                    LocalCard(sugerida, selected = state.origem?.slug == sugerida.slug) {
-                        viewModel.onLocalSelecionado(sugerida)
-                    }
-                }
                 Text(
                     text = stringResource(R.string.bus_search_min_chars),
                     style = MaterialTheme.typography.titleMedium,

@@ -17,21 +17,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Anchor
+import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.DirectionsBoat
 import androidx.compose.material.icons.filled.DirectionsBus
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +47,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.passagenexpress.core.designsystem.component.TotemAlphaKeypad
 import com.example.passagenexpress.core.designsystem.component.TotemCard
+import com.example.passagenexpress.core.designsystem.component.TotemEqualHeightGrid
 import com.example.passagenexpress.core.designsystem.component.TotemErrorState
 import com.example.passagenexpress.core.designsystem.component.TotemInputField
 import com.example.passagenexpress.core.designsystem.component.TotemLoading
@@ -103,6 +105,7 @@ fun SetupWizardScreen(
         onKeypadChar = viewModel::onKeypadChar,
         onKeypadBackspace = viewModel::onKeypadBackspace,
         onCloseKeypad = viewModel::onCloseKeypad,
+        onUnlockSubmit = viewModel::onUnlockSubmit,
     )
 }
 
@@ -137,7 +140,23 @@ private fun SetupWizardContent(
     onKeypadChar: (Char) -> Unit,
     onKeypadBackspace: () -> Unit,
     onCloseKeypad: () -> Unit,
+    onUnlockSubmit: () -> Unit = {},
 ) {
+    if (state.loading) {
+        TotemScreenScaffold(showCancel = false) { TotemLoading() }
+        return
+    }
+    if (state.locked) {
+        UnlockGate(
+            state = state,
+            onOpenKeypad = { onOpenKeypad(SetupKeypadField.Unlock) },
+            onChar = onKeypadChar,
+            onBackspace = onKeypadBackspace,
+            onCloseKeypad = onCloseKeypad,
+            onSubmit = onUnlockSubmit,
+        )
+        return
+    }
     val titleRes = when (state.step) {
         SetupStep.Subdomain -> R.string.setup_step_subdomain_title
         SetupStep.Modalidade -> R.string.setup_step_modalidade_title
@@ -159,7 +178,22 @@ private fun SetupWizardContent(
         SetupStep.Pin -> R.string.setup_step_pin_subtitle
     }
 
+    val stepIcon = when (state.step) {
+        SetupStep.Subdomain -> Icons.Filled.Business
+        SetupStep.Modalidade -> Icons.Filled.ConfirmationNumber
+        SetupStep.Porto -> Icons.Filled.Anchor
+        SetupStep.Embarcacao -> Icons.Filled.DirectionsBoat
+        SetupStep.Terminal -> Icons.Filled.DirectionsBus
+        SetupStep.Printer -> Icons.Filled.Print
+        SetupStep.Language -> Icons.Filled.Language
+        SetupStep.Pin -> Icons.Filled.Lock
+    }
+
+    // Mesmo cabeçalho das etapas da venda: chip "Etapa x de y" + barra de progresso + ícone/título.
     TotemScreenScaffold(
+        step = state.steps.indexOf(state.step) + 1,
+        totalSteps = state.steps.size,
+        icon = stepIcon,
         title = stringRes(titleRes),
         subtitle = stringRes(subtitleRes),
         footer = {
@@ -187,8 +221,14 @@ private fun SetupWizardContent(
         }) else null,
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            StepIndicator(steps = state.steps, currentStep = state.step)
-            Spacer(Modifier.size(TotemTheme.dimens.space24))
+            state.errorMessage?.let { message ->
+                Text(
+                    text = message.ifBlank { stringRes(R.string.setup_save_error) },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(bottom = TotemTheme.dimens.space16),
+                )
+            }
             AnimatedContent(
                 targetState = state.step,
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -197,6 +237,7 @@ private fun SetupWizardContent(
                 when (step) {
                     SetupStep.Subdomain -> SubdomainStep(
                         value = state.subdomainInput,
+                        valid = state.subdomainValido,
                         focused = state.keypadField == SetupKeypadField.Subdomain,
                         onClick = { onOpenKeypad(SetupKeypadField.Subdomain) },
                     )
@@ -226,6 +267,7 @@ private fun SetupWizardContent(
                         onRetry = onRetryPortos,
                     )
                     SetupStep.Embarcacao -> EmbarcacaoStep(
+                        missingOrigin = !state.hasPortoOrEmbarcacao,
                         embarcacoes = state.embarcacoes,
                         filteredEmbarcacoes = state.filteredEmbarcacoes,
                         searchQuery = state.embarcacaoSearchQuery,
@@ -363,16 +405,19 @@ private fun PrinterStep(
                 )
             }
         } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 260.dp),
-                horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space16),
-                verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space16),
+            TotemEqualHeightGrid(
+                items = printers,
+                minCellWidth = 260.dp,
+                key = { "${it.vendorId}:${it.productId}" },
                 modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
-            ) {
-                items(printers, key = { "${it.vendorId}:${it.productId}" }) { device ->
+            ) { device, cellModifier ->
                     val selected = selectedPrinter?.vendorId == device.vendorId &&
                         selectedPrinter.productId == device.productId
-                    TotemCard(selected = selected, onClick = { onPrinterSelected(device) }) {
+                    TotemCard(
+                        modifier = cellModifier,
+                        selected = selected,
+                        onClick = { onPrinterSelected(device) },
+                    ) {
                         Column(
                             modifier = Modifier.padding(TotemTheme.dimens.space20),
                             verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space4),
@@ -389,7 +434,6 @@ private fun PrinterStep(
                             )
                         }
                     }
-                }
             }
             TotemPrimaryButton(
                 text = if (testState is PrinterTestState.Testing) {
@@ -463,26 +507,9 @@ private fun PaperWidth.mmLabel(): String = when (this) {
 }
 
 @Composable
-private fun StepIndicator(steps: List<SetupStep>, currentStep: SetupStep) {
-    val currentIndex = steps.indexOf(currentStep)
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space8),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        steps.forEachIndexed { index, step ->
-            val active = index <= currentIndex
-            Surface(
-                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                shape = CircleShape,
-                modifier = Modifier.size(if (step == currentStep) 16.dp else 12.dp),
-            ) {}
-        }
-    }
-}
-
-@Composable
 private fun SubdomainStep(
     value: String,
+    valid: Boolean,
     focused: Boolean,
     onClick: () -> Unit,
 ) {
@@ -494,6 +521,7 @@ private fun SubdomainStep(
             label = stringRes(R.string.setup_subdomain_label),
             value = value,
             placeholder = stringRes(R.string.setup_subdomain_hint),
+            error = if (valid) null else stringRes(R.string.setup_subdomain_invalid),
             focused = focused,
             onClick = onClick,
             modifier = Modifier.fillMaxWidth(fraction = 0.6f),
@@ -658,24 +686,25 @@ private fun TerminalStep(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 300.dp),
-                        horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space16),
-                        verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space16),
+                    TotemEqualHeightGrid(
+                        items = opcoes,
+                        minCellWidth = 300.dp,
+                        key = { it.slug },
                         modifier = Modifier.fillMaxSize(),
-                    ) {
-                        items(opcoes, key = { it.slug }) { opcao ->
-                            TotemCard(
-                                selected = selected?.slug == opcao.slug,
-                                onClick = { onSelected(opcao) },
-                            ) {
-                                Text(
-                                    text = opcao.nome,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(TotemTheme.dimens.space20),
-                                )
-                            }
+                    ) { opcao, cellModifier ->
+                        TotemCard(
+                            modifier = cellModifier,
+                            selected = selected?.slug == opcao.slug,
+                            onClick = { onSelected(opcao) },
+                        ) {
+                            Text(
+                                text = opcao.nome,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(TotemTheme.dimens.space20),
+                            )
                         }
                     }
                 }
@@ -735,19 +764,18 @@ private fun PortoStep(
                             )
                         }
                     } else {
-                        LazyVerticalGrid(
-                            columns = GridCells.Adaptive(minSize = 260.dp),
-                            horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space16),
-                            verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space16),
+                        TotemEqualHeightGrid(
+                            items = filteredPortos,
+                            minCellWidth = 260.dp,
+                            key = { it.id },
                             modifier = Modifier.fillMaxSize(),
-                        ) {
-                            items(filteredPortos, key = { it.id }) { porto ->
-                                PortoCard(
-                                    porto = porto,
-                                    selected = selectedPortoId == porto.id,
-                                    onClick = { onPortoSelected(porto) },
-                                )
-                            }
+                        ) { porto, cellModifier ->
+                            PortoCard(
+                                porto = porto,
+                                selected = selectedPortoId == porto.id,
+                                onClick = { onPortoSelected(porto) },
+                                modifier = cellModifier,
+                            )
                         }
                     }
                 }
@@ -784,8 +812,13 @@ private fun PortoSearchField(
 }
 
 @Composable
-private fun PortoCard(porto: Porto, selected: Boolean, onClick: () -> Unit) {
-    TotemCard(selected = selected, onClick = onClick) {
+private fun PortoCard(
+    porto: Porto,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    TotemCard(modifier = modifier, selected = selected, onClick = onClick) {
         Column(
             modifier = Modifier.padding(TotemTheme.dimens.space20),
             verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space4),
@@ -794,11 +827,15 @@ private fun PortoCard(porto: Porto, selected: Boolean, onClick: () -> Unit) {
                 text = porto.nome,
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = porto.municipioNome.ifEmpty { porto.slug },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -806,6 +843,7 @@ private fun PortoCard(porto: Porto, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun EmbarcacaoStep(
+    missingOrigin: Boolean,
     embarcacoes: EmbarcacoesState,
     filteredEmbarcacoes: List<Embarcacao>,
     searchQuery: String,
@@ -820,7 +858,7 @@ private fun EmbarcacaoStep(
         EmbarcacoesState.Idle, EmbarcacoesState.Loading ->
             TotemLoading(label = stringRes(R.string.setup_loading_embarcacoes))
         is EmbarcacoesState.Error -> TotemErrorState(
-            title = stringRes(R.string.setup_load_error_title),
+            title = stringRes(R.string.setup_load_embarcacoes_error_title),
             message = embarcacoes.message,
             actionLabel = stringRes(R.string.setup_retry),
             onAction = onRetry,
@@ -838,6 +876,14 @@ private fun EmbarcacaoStep(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space16),
                 ) {
+                    if (missingOrigin) {
+                        // Sem porto no passo anterior, a embarcação passa a ser obrigatória.
+                        Text(
+                            text = stringRes(R.string.setup_embarcacao_required),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                     EmbarcacaoSearchField(
                         query = searchQuery,
                         focused = searchFocused,
@@ -853,19 +899,18 @@ private fun EmbarcacaoStep(
                             )
                         }
                     } else {
-                        LazyVerticalGrid(
-                            columns = GridCells.Adaptive(minSize = 260.dp),
-                            horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space16),
-                            verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space16),
+                        TotemEqualHeightGrid(
+                            items = filteredEmbarcacoes,
+                            minCellWidth = 260.dp,
+                            key = { it.id },
                             modifier = Modifier.fillMaxSize(),
-                        ) {
-                            items(filteredEmbarcacoes, key = { it.id }) { embarcacao ->
-                                EmbarcacaoCard(
-                                    embarcacao = embarcacao,
-                                    selected = selectedEmbarcacaoId == embarcacao.id,
-                                    onClick = { onEmbarcacaoSelected(embarcacao) },
-                                )
-                            }
+                        ) { embarcacao, cellModifier ->
+                            EmbarcacaoCard(
+                                embarcacao = embarcacao,
+                                selected = selectedEmbarcacaoId == embarcacao.id,
+                                onClick = { onEmbarcacaoSelected(embarcacao) },
+                                modifier = cellModifier,
+                            )
                         }
                     }
                 }
@@ -902,8 +947,13 @@ private fun EmbarcacaoSearchField(
 }
 
 @Composable
-private fun EmbarcacaoCard(embarcacao: Embarcacao, selected: Boolean, onClick: () -> Unit) {
-    TotemCard(selected = selected, onClick = onClick) {
+private fun EmbarcacaoCard(
+    embarcacao: Embarcacao,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    TotemCard(modifier = modifier, selected = selected, onClick = onClick) {
         Column(
             modifier = Modifier.padding(TotemTheme.dimens.space20),
             verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space4),
@@ -912,12 +962,16 @@ private fun EmbarcacaoCard(embarcacao: Embarcacao, selected: Boolean, onClick: (
                 text = embarcacao.nome,
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
             if (embarcacao.empresaNome.isNotEmpty()) {
                 Text(
                     text = embarcacao.empresaNome,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -990,6 +1044,54 @@ private fun PinStep(pinLength: Int, focused: Boolean, onClick: () -> Unit) {
     }
 }
 
+/**
+ * Trava do setup quando o totem já está configurado: o canto superior esquerdo da home abre
+ * esta tela e, sem o PIN do operador, um cliente poderia trocar a empresa/porto do totem.
+ */
+@Composable
+private fun UnlockGate(
+    state: SetupWizardUiState,
+    onOpenKeypad: () -> Unit,
+    onChar: (Char) -> Unit,
+    onBackspace: () -> Unit,
+    onCloseKeypad: () -> Unit,
+    onSubmit: () -> Unit,
+) {
+    TotemScreenScaffold(
+        icon = Icons.Filled.Lock,
+        title = stringRes(R.string.setup_unlock_title),
+        subtitle = stringRes(R.string.setup_unlock_subtitle),
+        footer = {
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                TotemPrimaryButton(
+                    text = stringRes(R.string.setup_unlock_enter),
+                    onClick = onSubmit,
+                    enabled = state.unlockPinInput.isNotEmpty(),
+                )
+            }
+        },
+        stickyBottom = if (state.keypadField == SetupKeypadField.Unlock) ({
+            SetupKeypadSlot(
+                state = state,
+                onChar = onChar,
+                onBackspace = onBackspace,
+                onClose = onCloseKeypad,
+                onDone = onSubmit,
+            )
+        }) else null,
+    ) {
+        TotemInputField(
+            label = stringRes(R.string.setup_unlock_label),
+            value = "•".repeat(state.unlockPinInput.length),
+            placeholder = stringRes(R.string.setup_pin_hint),
+            error = if (state.unlockError) stringRes(R.string.setup_unlock_error) else null,
+            focused = state.keypadField == SetupKeypadField.Unlock,
+            onClick = onOpenKeypad,
+            modifier = Modifier.fillMaxWidth(fraction = 0.4f),
+        )
+    }
+}
+
 @Composable
 private fun SetupKeypadSlot(
     state: SetupWizardUiState,
@@ -999,11 +1101,13 @@ private fun SetupKeypadSlot(
     onDone: () -> Unit,
 ) {
     val field = state.keypadField ?: return
-    // PIN usa teclado numérico; subdomínio e busca de porto usam o alfanumérico.
-    if (field == SetupKeypadField.Pin) {
+    // PIN usa teclado numérico; subdomínio e buscas usam o alfanumérico.
+    if (field == SetupKeypadField.Pin || field == SetupKeypadField.Unlock) {
         TotemNumericKeypad(
-            label = stringRes(R.string.setup_pin_label),
-            currentValue = "•".repeat(state.pinInput.length),
+            label = stringRes(if (field == SetupKeypadField.Unlock) R.string.setup_unlock_label else R.string.setup_pin_label),
+            currentValue = "•".repeat(
+                if (field == SetupKeypadField.Unlock) state.unlockPinInput.length else state.pinInput.length,
+            ),
             onDigit = onChar,
             onBackspace = onBackspace,
             onClose = onClose,
@@ -1023,7 +1127,7 @@ private fun SetupKeypadSlot(
             stringRes(R.string.setup_embarcacao_search_hint) to state.embarcacaoSearchQuery
         SetupKeypadField.TerminalSearch ->
             stringRes(R.string.setup_terminal_search_hint) to state.terminalQuery
-        SetupKeypadField.Pin -> return
+        SetupKeypadField.Pin, SetupKeypadField.Unlock -> return
     }
     TotemAlphaKeypad(
         label = label,
@@ -1055,6 +1159,7 @@ private fun SetupWizardPreview() {
     TotemTheme {
         SetupWizardContent(
             state = SetupWizardUiState(
+                loading = false,
                 step = SetupStep.Porto,
                 subdomainInput = "demo",
                 portos = PortosState.Loaded(

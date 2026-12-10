@@ -54,7 +54,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.passagenexpress.core.designsystem.component.ModalidadeCard
 import com.example.passagenexpress.core.designsystem.component.ModalidadeCardStyle
+import com.example.passagenexpress.core.designsystem.component.ModalidadeHeroCard
 import com.example.passagenexpress.core.designsystem.component.TotemLogo
+import com.example.passagenexpress.core.designsystem.component.TotemPartnersFooter
 import com.example.passagenexpress.core.designsystem.theme.TotemPalette
 import com.example.passagenexpress.core.designsystem.theme.TotemTheme
 import com.example.passagenexpress.core.domain.model.AppLanguage
@@ -137,15 +139,17 @@ private fun IdleContent(
                     ModalidadeChoice(onStartModalidade = onStartModalidade)
                     Spacer(Modifier.weight(0.9f))
                 } else {
-                    // Modalidade única (opção A): um card grande com botão "Comprar passagem",
-                    // sem CTA piscando. Tocar em qualquer lugar da tela continua iniciando.
-                    Spacer(Modifier.weight(0.8f))
-                    TotemLogo()
-                    Spacer(Modifier.height(TotemTheme.dimens.space24))
+                    // Modalidade única: um card grande com animação de chamariz (respira, brilho,
+                    // seta). Tocar em qualquer lugar da tela continua iniciando.
+                    // Modalidade única: card grande (veículo, título, botão largo e "Toque para
+                    // começar" dentro). Tocar em qualquer lugar da tela continua iniciando.
+                    Spacer(Modifier.weight(0.5f))
+                    TotemLogo(width = 560.dp)
+                    Spacer(Modifier.height(TotemTheme.dimens.space16))
                     Tagline()
                     Spacer(Modifier.weight(0.5f))
                     HeroCard(modalidade = unica, onStart = { onStartModalidade(unica) })
-                    Spacer(Modifier.weight(1.2f))
+                    Spacer(Modifier.weight(0.8f))
                 }
             }
 
@@ -155,6 +159,14 @@ private fun IdleContent(
                 IdleFoot(
                     portoNome = state.portoNome,
                     modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+            // Vendendo ônibus, o rodapé mostra a parceria Techrios | Top Passagens.
+            if (Modalidade.Rodoviario in state.modalidades) {
+                TotemPartnersFooter(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(vertical = TotemTheme.dimens.space36),
                 )
             }
         }
@@ -261,20 +273,17 @@ private fun Tagline() {
     )
 }
 
-/** Card único da home quando o totem vende uma modalidade só (opção A). */
+/** Card único da home quando o totem vende uma modalidade só. */
 @Composable
 private fun HeroCard(modalidade: Modalidade, onStart: () -> Unit) {
     val barco = modalidade == Modalidade.Hidroviario
-    ModalidadeCard(
+    ModalidadeHeroCard(
         style = if (barco) ModalidadeCardStyle.Barco else ModalidadeCardStyle.Onibus,
-        title = stringResource(if (barco) R.string.idle_hero_boat else R.string.idle_hero_bus),
-        description = stringResource(R.string.idle_hero_payment),
+        title = stringResource(if (barco) R.string.idle_choice_boat else R.string.idle_choice_bus),
+        description = stringResource(if (barco) R.string.idle_choice_boat_desc else R.string.idle_choice_bus_desc),
         ctaLabel = stringResource(R.string.idle_choice_cta),
+        tapHint = stringResource(R.string.idle_tap_to_start),
         onClick = onStart,
-        height = 320.dp,
-        titleFontSize = 40.sp,
-        titleMaxLines = 2,
-        descriptionLines = 1,
     )
 }
 

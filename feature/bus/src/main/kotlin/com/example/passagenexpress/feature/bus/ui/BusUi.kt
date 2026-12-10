@@ -63,6 +63,44 @@ internal fun formatMoney(value: Double): String =
 
 internal fun formatTime(dt: LocalDateTime): String = dt.format(DateTimeFormatter.ofPattern("HH:mm"))
 
+/**
+ * T3: duração em minutos. O back manda texto livre ("6h 30m", "06:30", "6h", "45m", "390 min");
+ * se não der pra ler, calcula pela saída/chegada. Null quando não há como saber.
+ */
+internal fun duracaoMinutos(raw: String, saida: LocalDateTime? = null, chegada: LocalDateTime? = null): Int? {
+    val txt = raw.trim().lowercase(Locale.ROOT)
+    val porTexto: Int? = when {
+        txt.isEmpty() -> null
+        Regex("^(\\d{1,3}):(\\d{2})(:\\d{2})?$").matches(txt) -> {
+            val (h, m) = txt.split(":").let { it[0].toInt() to it[1].toInt() }
+            h * 60 + m
+        }
+        else -> {
+            val h = Regex("(\\d+)\\s*h").find(txt)?.groupValues?.get(1)?.toIntOrNull()
+            val m = Regex("(\\d+)\\s*m").find(txt)?.groupValues?.get(1)?.toIntOrNull()
+            if (h == null && m == null) null else (h ?: 0) * 60 + (m ?: 0)
+        }
+    }
+    if (porTexto != null && porTexto > 0) return porTexto
+    if (saida != null && chegada != null && chegada.isAfter(saida)) {
+        return java.time.Duration.between(saida, chegada).toMinutes().toInt()
+    }
+    return null
+}
+
+/** T3: "6 h 30 min" / "6 h" / "45 min". Null se [minutos] for null. */
+@Composable
+internal fun duracaoLegivel(minutos: Int?): String? {
+    if (minutos == null || minutos <= 0) return null
+    val h = minutos / 60
+    val m = minutos % 60
+    return when {
+        h == 0 -> stringResource(R.string.bus_duration_m, m)
+        m == 0 -> stringResource(R.string.bus_duration_h, h)
+        else -> stringResource(R.string.bus_duration_hm, h, m)
+    }
+}
+
 internal fun formatShortDate(date: LocalDate): String =
     date.format(DateTimeFormatter.ofPattern("EEE, dd/MM", LocaleBR)).replaceFirstChar { it.uppercase(LocaleBR) }
 
@@ -140,9 +178,12 @@ internal fun BusCalendar(
                 ORDERED_DOW.forEach { dow ->
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         Text(
-                            text = dow.getDisplayName(TextStyle.SHORT_STANDALONE, LocaleBR).uppercase(LocaleBR).take(3),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp),
-                            color = TotemPalette.InkMuted,
+                            // C10: dia da semana legível (18 sp, Ink2), sem caixa-alta miúda.
+                            text = dow.getDisplayName(TextStyle.SHORT_STANDALONE, LocaleBR)
+                                .take(3)
+                                .replaceFirstChar { it.uppercase(LocaleBR) },
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 18.sp),
+                            color = TotemPalette.Ink2,
                         )
                     }
                 }
@@ -151,10 +192,11 @@ internal fun BusCalendar(
             val leading = firstOfMonth.dayOfWeek.value % 7
             val days = visibleMonth.lengthOfMonth()
             val totalCells = ((leading + days + 6) / 7) * 7
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            // T7: 8 dp entre os dias (dedo grande não acerta o vizinho).
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 var cell = 0
                 while (cell < totalCells) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         repeat(7) { col ->
                             val dayNumber = cell + col - leading + 1
                             val cellMod = Modifier.weight(1f).aspectRatio(1.6f)
@@ -186,15 +228,16 @@ private fun CalendarArrow(icon: ImageVector, description: String, enabled: Boole
     Surface(
         color = TotemPalette.Paper,
         shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, TotemPalette.Hairline),
+        border = BorderStroke(1.5.dp, TotemPalette.Outline),
         modifier = Modifier
-            .size(44.dp)
+            // T7: seta do mês com alvo de toque de 64 dp.
+            .size(TotemTheme.dimens.touchTarget)
             .clip(RoundedCornerShape(10.dp))
             .alpha(if (enabled) 1f else 0.35f)
             .let { if (enabled) it.clickable(onClick = onClick) else it },
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = description, tint = TotemPalette.Ink, modifier = Modifier.size(18.dp))
+            Icon(icon, contentDescription = description, tint = TotemPalette.Ink, modifier = Modifier.size(28.dp))
         }
     }
 }
@@ -299,7 +342,7 @@ internal fun BusTripInfoBanner(
         modifier = modifier.fillMaxWidth(),
         color = TotemPalette.Paper,
         shape = RoundedCornerShape(TotemTheme.dimens.radiusLg),
-        border = BorderStroke(1.dp, TotemPalette.Hairline),
+        border = BorderStroke(1.5.dp, TotemPalette.Outline),
     ) {
         Column {
             Row(
@@ -320,9 +363,9 @@ internal fun BusTripInfoBanner(
                     )
                     if (classe.isNotBlank()) {
                         Text(
-                            text = classe.uppercase(LocaleBR),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp),
-                            color = TotemPalette.InkMuted,
+                            text = classe,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = TotemPalette.Ink2,
                         )
                     }
                 }

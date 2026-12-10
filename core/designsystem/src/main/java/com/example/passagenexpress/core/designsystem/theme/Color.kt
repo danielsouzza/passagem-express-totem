@@ -20,8 +20,9 @@ object TotemPalette {
     /** Cards de modalidade da home (layout do Figma): fundo + cor do texto do botão branco. */
     val BoatCard = Color(0xFF111BBC)
     val BoatCardInk = Color(0xFF121DBC)
-    val BusCard = Color(0xFFE95408)
-    val BusCardInk = Color(0xFFB93B04)
+    /** Vermelho da Top Passagens (parceira do ônibus). Branco nele passa AA para texto grande. */
+    val BusCard = Color(0xFFFF0000)
+    val BusCardInk = Color(0xFFC40000)
 
     /** Laranja da marca para destaques (selos, indicadores). */
     val Highlight = BrandOrange

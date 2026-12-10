@@ -85,11 +85,22 @@ data class CardState(
     val installments: Int? = null,
     val amountCents: Long? = null,
     val secondsRemaining: Int = 0,
+    /**
+     * Modal "a cobrança vai aparecer na maquininha; confira o valor" aberto. A cobrança só é
+     * enviada depois que o cliente confirma nele.
+     */
+    val confirmOpen: Boolean = false,
 )
 
 sealed interface CardStage {
     /** Botão "Pagar com cartão" disponível. */
     data object Idle : CardStage
+
+    /**
+     * Antes de enviar: conferindo se sobrou cobrança anterior aberta na maquininha (cancelamento
+     * não confirmado). Ver `VerificarTerminalPointLivreUseCase`.
+     */
+    data object Checking : CardStage
 
     /** Chamando `POST /api/payments`. */
     data object Creating : CardStage
@@ -109,8 +120,23 @@ sealed interface CardStage {
     /** Status ERROR ou falha persistente de rede. */
     data class Failed(val message: String) : CardStage
 
-    /** 120s sem status terminal. */
+    /** Tempo esgotado e cobrança cancelada na maquininha (sem status terminal a tempo). */
     data object Timeout : CardStage
+
+    /** Pedindo ao backend para cancelar a cobrança na maquininha (cliente cancelou ou tempo esgotou). */
+    data object Canceling : CardStage
+
+    /**
+     * A maquininha ainda tem uma cobrança anterior aberta (cancelamento não confirmado). Nada foi
+     * enviado: o cliente não deve pagar o que estiver na tela do terminal.
+     */
+    data object TerminalBusy : CardStage
+
+    /**
+     * O backend não conseguiu cancelar (order já na tela da maquininha, rede): o cliente precisa
+     * cancelar na própria maquininha. Segue consultando o status — se for pago, vira [Success].
+     */
+    data object CancelUnconfirmed : CardStage
 }
 
 data class PaymentApproved(val pedidoId: Long)

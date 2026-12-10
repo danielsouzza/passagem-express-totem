@@ -60,7 +60,7 @@
     <string name="passenger_error_doc_invalid">Invalid document</string>
     <string name="passenger_error_name_required">Enter the name</string>
     <string name="passenger_error_phone_required">Enter the mobile number</string>
-    <string name="passenger_error_phone_invalid">Invalid mobile number</string>
+    <string name="passenger_error_phone_invalid">Invalid phone. Check the area code and number</string>
     <string name="passenger_error_birthdate_required">Enter the date of birth</string>
     <string name="passenger_error_birthdate_invalid">Invalid date</string>
     <string name="passenger_error_generic">Failed to save details</string>

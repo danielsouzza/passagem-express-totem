@@ -1,5 +1,6 @@
 package com.example.passagenexpress.feature.passenger
 
+import com.example.passagenexpress.core.domain.validation.TelefoneBr
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -83,6 +84,8 @@ class PassengerViewModel @Inject constructor(
         val form = state.forms.getOrNull(idx) ?: return
         when (step) {
             PassengerModalStep.Documento -> {
+                // Toque duplo em "Próximo" com a busca em voo dispararia duas buscas/dois "É você?".
+                if (state.cpfLookupInFlight) return
                 val rawDoc = DocumentoMask.digitsOnly(form.documentoDisplay, form.tipoDocumento)
                 if (!DocumentoMask.isValid(rawDoc, form.tipoDocumento)) {
                     setActiveError { it.copy(documento = if (rawDoc.isEmpty()) ERROR_DOC_REQUIRED else ERROR_DOC_INVALID) }
@@ -100,7 +103,7 @@ class PassengerViewModel @Inject constructor(
             }
             PassengerModalStep.Telefone -> {
                 val phone = PhoneMask.digitsOnly(form.telefoneDisplay)
-                if (phone.length !in 10..11) {
+                if (!TelefoneBr.valido(phone)) {
                     setActiveError { it.copy(telefone = if (phone.isEmpty()) ERROR_PHONE_REQUIRED else ERROR_PHONE_INVALID) }
                     return
                 }
@@ -528,7 +531,7 @@ class PassengerViewModel @Inject constructor(
         val nomeError = nomeError(form.nome)
         val phoneError = when {
             phoneDigits.isEmpty() -> ERROR_PHONE_REQUIRED
-            phoneDigits.length !in 10..11 -> ERROR_PHONE_INVALID
+            !TelefoneBr.valido(phoneDigits) -> ERROR_PHONE_INVALID
             else -> null
         }
         val dateError = when {

@@ -1,5 +1,6 @@
 package com.example.passagenexpress.core.designsystem.component
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -123,10 +124,13 @@ fun TotemAlphaKeypad(
     showHeader: Boolean = true,
     // false quando o texto digitado já aparece num campo da tela: o cabeçalho fica só com o X.
     showValue: Boolean = true,
+    // Campo de e-mail: troca a faixa de acentos por números e a linha de ação ganha "@", ".", "_"
+    // e ".com" (sem barra de espaço — e-mail não tem espaço). Também desliga a maiúscula inicial.
+    emailMode: Boolean = false,
 ) {
     // Igual teclado de celular: abre com a 1ª letra maiúscula (shift de um toque) se o campo está
     // vazio; depois de digitar uma letra volta pro minúsculo. Reavalia ao trocar de campo (label).
-    var shift by remember(label) { mutableStateOf(autoCapitalize && currentValue.isEmpty()) }
+    var shift by remember(label) { mutableStateOf(autoCapitalize && !emailMode && currentValue.isEmpty()) }
     var symbols by remember { mutableStateOf(false) }
 
     KeypadFrame(
@@ -166,6 +170,8 @@ fun TotemAlphaKeypad(
                 onShift = { shift = !shift },
                 onBackspace = onBackspace,
                 onToggleSymbols = { symbols = true },
+                emailMode = emailMode,
+                onText = { text -> text.forEach(onChar) },
                 onSpace = { onChar(' ') },
                 onDone = onDone,
                 doneContentDesc = doneLabel,
@@ -262,7 +268,8 @@ private fun KeypadFrame(
 @Composable
 private fun BlinkingCursor() {
     val transition = rememberInfiniteTransition(label = "cursor")
-    val alpha by transition.animateFloat(
+    // State lido só no desenho (graphicsLayer): o piscar não recompõe o teclado a cada quadro.
+    val alpha = transition.animateFloat(
         initialValue = 1f,
         targetValue = 0f,
         animationSpec = infiniteRepeatable(
@@ -275,7 +282,7 @@ private fun BlinkingCursor() {
         modifier = Modifier
             .padding(start = 3.dp)
             .size(width = 2.dp, height = 28.dp)
-            .alpha(alpha)
+            .graphicsLayer { this.alpha = alpha.value }
             .background(TotemPalette.Accent, RoundedCornerShape(1.dp)),
     )
 }
@@ -323,6 +330,8 @@ private fun LetterGrid(
     shiftContentDesc: String,
     spaceContentDesc: String,
     deleteContentDesc: String,
+    emailMode: Boolean = false,
+    onText: (String) -> Unit = {},
 ) {
     val row1 = "qwertyuiop".toList()
     val row2 = "asdfghjklç".toList()
@@ -358,6 +367,24 @@ private fun LetterGrid(
                 contentDescription = deleteContentDesc,
                 modifier = Modifier.weight(1.4f),
             )
+        }
+        if (emailMode) {
+            // E-mail não leva acento; números são comuns (joao123@...).
+            KeyRow {
+                "1234567890".forEach { c ->
+                    CharKey(c.toString(), { onChar(c) }, modifier = Modifier.weight(1f))
+                }
+            }
+            // Linha de ação do e-mail: ?123 | @ | . | _ | .com | Concluir ✓.
+            KeyRow {
+                UtilityKey(text = "?123", onClick = onToggleSymbols, modifier = Modifier.weight(1.5f))
+                CharKey("@", { onChar('@') }, modifier = Modifier.weight(1.2f))
+                CharKey(".", { onChar('.') }, modifier = Modifier.weight(1.2f))
+                CharKey("_", { onChar('_') }, modifier = Modifier.weight(1.2f))
+                CharKey(".com", { onText(".com") }, modifier = Modifier.weight(2.4f))
+                DoneKey(onClick = onDone, contentDescription = doneContentDesc, modifier = Modifier.weight(1.5f))
+            }
+            return@Column
         }
         // Faixa de acentos precompostos (adaptação ABNT para o totem).
         KeyRow {

@@ -1,9 +1,9 @@
 package com.example.passagenexpress.feature.bus.seats
 
+import com.example.passagenexpress.core.domain.model.onibus.PrecoOnibus
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.passagenexpress.core.common.coroutine.AppScope
 import com.example.passagenexpress.core.common.result.AppResult
 import com.example.passagenexpress.core.domain.model.onibus.AssentoBloqueado
 import com.example.passagenexpress.core.domain.model.onibus.AssentoOnibus
@@ -46,6 +46,7 @@ sealed interface MapaState {
 data class BusSeatsUiState(
     val sentido: Sentido = Sentido.Ida,
     val viagem: ViagemOnibus? = null,
+    val taxaConveniencia: Double = PrecoOnibus.TAXA_PADRAO,
     /** null = carregando as pernas (conexão); erro em [pernasErro]. */
     val pernas: List<PernaInfo>? = null,
     val pernasErro: String? = null,
@@ -99,6 +100,7 @@ class BusSeatsViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 viagem = viagem,
+                taxaConveniencia = session.value.taxaConveniencia,
                 bloqueadas = restauradas,
                 selecionados = restauradas[0].orEmpty().map { a -> a.label },
                 quantidadeExigida = quantidadeExigida(0, restauradas),
@@ -178,6 +180,8 @@ class BusSeatsViewModel @Inject constructor(
 
     fun onSeatToggled(assento: AssentoOnibus) {
         _uiState.update { s ->
+            // Reserva em andamento: a seleção fica congelada (o resultado é aplicado sobre ela).
+            if (s.bloqueando) return@update s
             // Assento que este próprio totem já bloqueou aparece "ocupado" no mapa — deixa tocar.
             val meuBloqueio = s.bloqueadas[s.pernaIndex].orEmpty().any { it.label == assento.label }
             if (assento.ocupado && !meuBloqueio) return@update s
@@ -201,12 +205,13 @@ class BusSeatsViewModel @Inject constructor(
             avancar()
             return
         }
+        // Marca "reservando" antes do launch: um 2º toque no Continuar já encontra canConfirm = false.
+        _uiState.update { it.copy(bloqueando = true, erroBloqueio = null) }
         viewModelScope.launch {
-            _uiState.update { it.copy(bloqueando = true, erroBloqueio = null) }
-            // Troca de assentos: libera os bloqueados antes nesta perna.
+            // Troca de assentos: libera os bloqueados antes nesta perna — e espera, senão o
+            // desbloqueio (em paralelo) pode soltar uma poltrona que entrou de novo na nova reserva.
             if (jaBloqueados.isNotEmpty()) {
-                val ids = jaBloqueados.map { it.seatId }
-                AppScope.launch { desbloquearAssentos(perna.tripUuid, ids) }
+                desbloquearAssentos(perna.tripUuid, jaBloqueados.map { it.seatId })
             }
             val tripLeg = if (s.totalPernas > 1) perna.tripLeg else null
             when (val r = bloquearAssentos(perna.tripUuid, s.selecionados, tripLeg)) {
@@ -281,6 +286,8 @@ class BusSeatsViewModel @Inject constructor(
     /** Voltar dentro da tela: perna anterior (mantém os bloqueios). Retorna false na 1ª perna. */
     fun onBackPerna(): Boolean {
         val s = _uiState.value
+        // Reserva em andamento: segura o Voltar até o resultado (evita aplicar na perna errada).
+        if (s.bloqueando) return true
         if (s.pernaIndex == 0) return false
         val anterior = s.pernaIndex - 1
         _uiState.update {

@@ -5,6 +5,7 @@
     <string name="room_subtitle_route">%1$s → %2$s</string>
     <string name="room_loading">Carregando dados…</string>
     <string name="room_error_title">Falha ao carregar cômodos</string>
+    <string name="room_error_message">Não foi possível carregar os lugares. Tente novamente.</string>
     <string name="room_error_transient">Não foi possível concluir. Tente novamente.</string>
     <string name="room_retry">Tentar de novo</string>
     <string name="room_back">Voltar</string>

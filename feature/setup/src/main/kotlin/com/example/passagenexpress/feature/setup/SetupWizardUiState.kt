@@ -9,8 +9,20 @@ import com.example.passagenexpress.core.domain.model.PaperWidth
 import com.example.passagenexpress.core.domain.model.Porto
 import com.example.passagenexpress.core.domain.model.TotemConfig
 import com.example.passagenexpress.core.domain.printer.UsbPrinterDevice
+import com.example.passagenexpress.core.domain.validation.Subdominio
 
 data class SetupWizardUiState(
+    /** Lendo a config salva (pré-preenche os passos ao refazer o setup). */
+    val loading: Boolean = true,
+    /**
+     * Setup refeito com o totem já configurado (canto secreto do Idle): exige o PIN do operador
+     * antes de mostrar os passos — senão qualquer cliente troca a empresa/porto do totem.
+     */
+    val locked: Boolean = false,
+    val unlockPinInput: String = "",
+    val unlockError: Boolean = false,
+    /** Avançando do subdomínio (grava + sincroniza o tema): bloqueia toque duplo. */
+    val advancing: Boolean = false,
     val step: SetupStep = SetupStep.Subdomain,
     val subdomainInput: String = "",
     /** Modalidades vendidas pelo totem; define quais passos o wizard mostra. */
@@ -38,12 +50,16 @@ data class SetupWizardUiState(
     /** Campo cujo teclado on-screen está aberto (null = nenhum). Totem não usa IME nativo. */
     val keypadField: SetupKeypadField? = null,
 ) {
-    /** Subdomain é opcional — totem padrão (sem multi-tenant) avança em branco. */
-    val canAdvanceFromSubdomain: Boolean get() = true
+    /** Subdomínio é opcional (totem padrão avança em branco), mas se preenchido segue a regra de DNS. */
+    val subdomainValido: Boolean get() = Subdominio.valido(subdomainInput)
+    val canAdvanceFromSubdomain: Boolean get() = subdomainValido && !advancing
     /** Porto é opcional — totem a bordo de embarcação avança sem porto (filtra por embarcação). */
     val canAdvanceFromPorto: Boolean get() = true
-    /** Embarcação é opcional — totem fora de embarcação avança sem selecionar. */
-    val canAdvanceFromEmbarcacao: Boolean get() = true
+    /**
+     * Embarcação é opcional se já houver porto; sem os dois o barco não tem como listar viagens,
+     * então o bloqueio vem aqui (último passo do barco) e não só no fim do wizard.
+     */
+    val canAdvanceFromEmbarcacao: Boolean get() = hasPortoOrEmbarcacao
     /** Impressora é opcional — dá pra pular (fallback: auto-detecta a classe Printer). */
     val canAdvanceFromPrinter: Boolean get() = true
     val canAdvanceFromLanguage: Boolean get() = true
@@ -113,7 +129,7 @@ data class SetupWizardUiState(
 enum class SetupStep { Subdomain, Modalidade, Porto, Embarcacao, Terminal, Printer, Language, Pin }
 
 /** Campos de texto do wizard que recebem entrada pelo teclado on-screen do totem. */
-enum class SetupKeypadField { Subdomain, PortoSearch, EmbarcacaoSearch, TerminalSearch, Pin }
+enum class SetupKeypadField { Subdomain, PortoSearch, EmbarcacaoSearch, TerminalSearch, Pin, Unlock }
 
 sealed interface TerminaisState {
     /** Ainda não buscou (menos de 3 letras digitadas). */

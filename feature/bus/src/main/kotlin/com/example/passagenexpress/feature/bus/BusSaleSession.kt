@@ -8,6 +8,7 @@ import com.example.passagenexpress.core.domain.model.onibus.LocalOnibus
 import com.example.passagenexpress.core.domain.model.onibus.PassageiroOnibus
 import com.example.passagenexpress.core.domain.model.onibus.PrecoOnibus
 import com.example.passagenexpress.core.domain.model.onibus.ViagemOnibus
+import com.example.passagenexpress.core.domain.usecase.PedidosEmAberto
 import com.example.passagenexpress.core.domain.usecase.onibus.DesbloquearAssentosUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -54,6 +55,8 @@ data class BusSaleState(
     val contato: ContatoOnibus? = null,
     val pedidoId: Long? = null,
     val pago: Boolean = false,
+    /** Taxa de conveniência em fração (0.13 = 13%), vinda do tema do backend no início da venda. */
+    val taxaConveniencia: Double = PrecoOnibus.TAXA_PADRAO,
 ) {
     fun selecao(sentido: Sentido): SelecaoViagem? = if (sentido == Sentido.Ida) ida else volta
 
@@ -63,9 +66,11 @@ data class BusSaleState(
     /** Todas as pernas bloqueadas (ida + volta) — o que precisa ser liberado se a venda for abandonada. */
     val todasPernas: List<PernaSelecionada> get() = ida?.pernas.orEmpty() + volta?.pernas.orEmpty()
 
-    /** Total exibido: soma dos assentos de todas as pernas, cada um com a taxa de conveniência (+13%). */
+    /** Total exibido: soma dos assentos de todas as pernas, cada um com a taxa de conveniência. */
     val totalExibido: Double
-        get() = PrecoOnibus.arredondar(todasPernas.flatMap { it.assentos }.sumOf { PrecoOnibus.comTaxa(it.valor) })
+        get() = PrecoOnibus.arredondar(
+            todasPernas.flatMap { it.assentos }.sumOf { PrecoOnibus.comTaxa(it.valor, taxaConveniencia) },
+        )
 }
 
 /**
@@ -79,6 +84,7 @@ data class BusSaleState(
 @Singleton
 class BusSaleSession @Inject constructor(
     private val desbloquearAssentos: DesbloquearAssentosUseCase,
+    private val pedidosEmAberto: PedidosEmAberto,
 ) {
     private val _state = MutableStateFlow(BusSaleState())
     val state: StateFlow<BusSaleState> = _state.asStateFlow()
@@ -88,7 +94,13 @@ class BusSaleSession @Inject constructor(
     /** [origem] = sugestão do totem (terminal configurado); null quando não há terminal configurado. */
     fun iniciar(origem: LocalOnibus?) {
         liberarTudo()
-        _state.value = BusSaleState(origem = origem)
+        // Mantém a última taxa conhecida até o tema desta venda chegar ([setTaxaConveniencia]).
+        _state.value = BusSaleState(origem = origem, taxaConveniencia = _state.value.taxaConveniencia)
+    }
+
+    /** Taxa de conveniência (fração) vinda do tema do backend. */
+    fun setTaxaConveniencia(taxa: Double) {
+        _state.update { it.copy(taxaConveniencia = taxa) }
     }
 
     fun setBusca(
@@ -161,10 +173,13 @@ class BusSaleSession @Inject constructor(
 
     fun setPedido(pedidoId: Long) {
         _state.update { it.copy(pedidoId = pedidoId) }
+        // Cancelado no backend se o totem voltar ao início sem pagar.
+        pedidosEmAberto.registrar(pedidoId, PedidosEmAberto.Modal.Onibus)
     }
 
     fun marcarPago() {
         _state.update { it.copy(pago = true) }
+        pedidosEmAberto.marcarPago()
     }
 
     /** Fim do fluxo (grafo saiu da pilha): libera bloqueios se não pagou e zera o estado. */

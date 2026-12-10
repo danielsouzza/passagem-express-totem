@@ -150,7 +150,7 @@ object BirthdateMask {
 
 /**
  * Parses a display value like "12/03/1990" into a LocalDate. Returns null when invalid
- * (incomplete digits, impossible day/month, or future date).
+ * (incomplete digits, impossible day/month, future date or more than 120 years ago).
  */
 fun parseBirthdate(display: String): LocalDate? {
     val digits = display.filter(Char::isDigit)
@@ -160,5 +160,8 @@ fun parseBirthdate(display: String): LocalDate? {
     val year = digits.substring(4, 8).toIntOrNull() ?: return null
     return runCatching { LocalDate.of(year, month, day) }
         .getOrNull()
-        ?.takeIf { !it.isAfter(LocalDate.now()) }
+        ?.takeIf { !it.isAfter(LocalDate.now()) && !it.isBefore(LocalDate.now().minusYears(MAX_IDADE_ANOS)) }
 }
+
+/** Idade máxima aceita: barra ano digitado errado (ex.: 01/01/1025) sem recusar idosos reais. */
+private const val MAX_IDADE_ANOS = 120L

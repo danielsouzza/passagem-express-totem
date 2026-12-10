@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,6 +57,8 @@ import com.example.passagenexpress.feature.bus.search.TOTAL_STEPS
 import com.example.passagenexpress.feature.bus.ui.formatMoney
 import com.example.passagenexpress.feature.bus.ui.formatLongDate
 import com.example.passagenexpress.feature.bus.ui.formatTime
+import com.example.passagenexpress.feature.bus.ui.duracaoLegivel
+import com.example.passagenexpress.feature.bus.ui.duracaoMinutos
 
 @Composable
 fun BusTripsScreen(
@@ -110,8 +112,8 @@ fun BusTripsScreen(
                             verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space12),
                             contentPadding = PaddingValues(vertical = TotemTheme.dimens.space8),
                         ) {
-                            itemsIndexed(v.viagens, key = { _, it -> it.tripUuid }) { index, viagem ->
-                                BusTripCard(viagem, zebraAlt = index % 2 == 1) {
+                            items(v.viagens, key = { it.tripUuid }) { viagem ->
+                                BusTripCard(viagem, state.taxaConveniencia) {
                                     viewModel.onViagemSelected(viagem)
                                     onTripSelected()
                                 }
@@ -137,7 +139,7 @@ private fun DayNavigator(
         modifier = Modifier.fillMaxWidth(),
         color = TotemPalette.Paper,
         shape = RoundedCornerShape(TotemTheme.dimens.radiusLg),
-        border = BorderStroke(1.dp, TotemPalette.Hairline),
+        border = BorderStroke(1.5.dp, TotemPalette.Outline),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = TotemTheme.dimens.space12, vertical = TotemTheme.dimens.space8),
@@ -153,10 +155,11 @@ private fun DayNavigator(
                 modifier = Modifier.weight(1f),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                // T4/C10: rótulo em sentence case, 18 sp Ink2 (sem caixa-alta miúda).
                 Text(
-                    text = caption.uppercase(),
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp),
-                    color = TotemPalette.InkMuted,
+                    text = caption,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 18.sp),
+                    color = TotemPalette.Ink2,
                 )
                 Text(
                     text = label,
@@ -182,7 +185,7 @@ private fun DayArrow(icon: ImageVector, description: String, enabled: Boolean, o
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier
-            .size(52.dp)
+            .size(TotemTheme.dimens.touchTarget)
             .background(if (enabled) TotemPalette.AccentTint else TotemPalette.PaperDim, CircleShape),
     ) {
         Icon(
@@ -194,15 +197,16 @@ private fun DayArrow(icon: ImageVector, description: String, enabled: Boolean, o
 }
 
 @Composable
-private fun BusTripCard(viagem: ViagemOnibus, zebraAlt: Boolean, onClick: () -> Unit) {
-    // Zebra igual à lista de barcos: azul claro / amarelo claro intercalados, sem borda.
+private fun BusTripCard(viagem: ViagemOnibus, taxaConveniencia: Double, onClick: () -> Unit) {
+    // T1/B3: sem zebra — card branco com borda neutra, igual ao TripCard do barco.
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(TotemTheme.dimens.radiusLg))
             .clickable(onClick = onClick),
-        color = if (zebraAlt) TotemPalette.HighlightTint else TotemPalette.AccentTint,
+        color = TotemPalette.Paper,
         shape = RoundedCornerShape(TotemTheme.dimens.radiusLg),
+        border = BorderStroke(1.5.dp, TotemPalette.Outline),
     ) {
         Row(
             modifier = Modifier.padding(TotemTheme.dimens.space20),
@@ -236,8 +240,8 @@ private fun BusTripCard(viagem: ViagemOnibus, zebraAlt: Boolean, onClick: () -> 
                     }
                     Text(
                         text = pluralStringResource(R.plurals.bus_seats_left, viagem.assentosDisponiveis, viagem.assentosDisponiveis),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = TotemPalette.InkMuted,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = TotemPalette.Ink2,
                         maxLines = 1,
                         softWrap = false,
                     )
@@ -246,19 +250,25 @@ private fun BusTripCard(viagem: ViagemOnibus, zebraAlt: Boolean, onClick: () -> 
             Horarios(
                 saida = formatTime(viagem.saida),
                 chegada = viagem.chegada?.let { formatTime(it) },
-                duracao = viagem.duracao,
+                duracao = duracaoLegivel(duracaoMinutos(viagem.duracao, viagem.saida, viagem.chegada)),
             )
             Box(modifier = Modifier.size(width = 1.dp, height = 40.dp).background(TotemPalette.Ink.copy(alpha = 0.12f)))
+            // T2: preço com contexto — "a partir de" / valor / "por pessoa" (igual ao PriceStat do barco).
             Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(min = 120.dp)) {
                 Text(
                     text = stringResource(R.string.bus_from_price),
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp),
-                    color = TotemPalette.InkMuted,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = TotemPalette.Ink2,
                 )
                 Text(
-                    text = formatMoney(PrecoOnibus.comTaxa(viagem.valor)),
+                    text = formatMoney(PrecoOnibus.comTaxa(viagem.valor, taxaConveniencia)),
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 22.sp),
                     color = TotemPalette.Accent,
+                )
+                Text(
+                    text = stringResource(R.string.bus_per_person),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = TotemPalette.Ink2,
                 )
             }
         }
@@ -267,10 +277,10 @@ private fun BusTripCard(viagem: ViagemOnibus, zebraAlt: Boolean, onClick: () -> 
 
 @Composable
 private fun Tag(text: String, bg: androidx.compose.ui.graphics.Color, fg: androidx.compose.ui.graphics.Color) {
-    Surface(color = bg, shape = RoundedCornerShape(8.dp)) {
+    Surface(color = bg, shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, fg.copy(alpha = 0.4f))) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
             color = fg,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
         )
@@ -282,9 +292,10 @@ private fun Tag(text: String, bg: androidx.compose.ui.graphics.Color, fg: androi
  * Ocupa bem menos que três colunas soltas, sobrando espaço pra rota e a viação.
  */
 @Composable
-private fun Horarios(saida: String, chegada: String?, duracao: String) {
+private fun Horarios(saida: String, chegada: String?, duracao: String?) {
     val horaStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
-    val rotuloStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+    // T3/C10: duração legível ("6 h 30 min"), sentence case, 18 sp Ink2.
+    val rotuloStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp)
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(min = 150.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(saida, style = horaStyle, color = TotemPalette.Ink)
@@ -299,13 +310,13 @@ private fun Horarios(saida: String, chegada: String?, duracao: String) {
             }
         }
         Text(
-            text = if (duracao.isNotBlank()) {
-                "${stringResource(R.string.bus_label_duration).uppercase()} $duracao"
+            text = if (duracao != null) {
+                stringResource(R.string.bus_duration_label, duracao)
             } else {
-                stringResource(R.string.bus_label_departure).uppercase()
+                stringResource(R.string.bus_label_departure)
             },
             style = rotuloStyle,
-            color = TotemPalette.InkMuted,
+            color = TotemPalette.Ink2,
             maxLines = 1,
         )
     }

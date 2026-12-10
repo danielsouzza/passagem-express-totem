@@ -50,4 +50,7 @@ class PedidoRepositoryImpl @Inject constructor(
 
     override suspend fun obterBilheteMapeado(passageiroViagemId: Long): AppResult<BilheteMapeado> =
         callRaw({ api.obterBilheteMapeado(passageiroViagemId) }) { parseBilheteMapeado(it) }
+
+    override suspend fun cancelarPedido(pedidoId: Long): AppResult<Unit> =
+        callEnvelopeNullable({ api.cancelarPedido(pedidoId) }) { }
 }

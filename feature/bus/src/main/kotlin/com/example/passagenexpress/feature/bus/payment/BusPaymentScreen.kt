@@ -1,5 +1,9 @@
 package com.example.passagenexpress.feature.bus.payment
 
+import kotlinx.coroutines.delay
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.material.icons.filled.Payments
 import android.graphics.BitmapFactory
 import android.util.Base64
@@ -47,6 +51,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.passagenexpress.core.designsystem.component.TotemLoading
@@ -78,6 +83,7 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun BusPaymentScreen(
     onPaid: (pedidoId: Long) -> Unit,
@@ -124,9 +130,22 @@ fun BusPaymentScreen(
                 doneLabel = stringResource(R.string.bus_keypad_done),
                 closeContentDesc = stringResource(R.string.bus_keypad_close),
                 deleteContentDesc = stringResource(R.string.bus_keypad_delete),
+                // O teclado do CPF não fecha (é o único jeito de seguir): sem "X" que não faz nada.
+                showClose = false,
             )
         }) else null,
     ) {
+        // QR gerado: rola até o card do Pix (o resumo em cima empurra o QR pra fora da tela). Só na
+        // transição pra Aguardando — o contador atualiza o estado a cada segundo e não pode re-rolar.
+        val pixRequester = remember { BringIntoViewRequester() }
+        val qrNaTela = state.stage is PagamentoStage.Aguardando
+        LaunchedEffect(qrNaTela) {
+            if (qrNaTela) {
+                // Espera o card ser medido antes de pedir o scroll.
+                delay(QR_SCROLL_DELAY_MS)
+                pixRequester.bringIntoView()
+            }
+        }
         // Um embaixo do outro: resumo compacto em cima, pagamento embaixo.
         TotemScrollFadeColumn(
             modifier = Modifier.fillMaxSize(),
@@ -135,7 +154,10 @@ fun BusPaymentScreen(
             // O total aparece uma vez só: com o QR gerado, é o valor efetivamente cobrado no Pix.
             val total = (state.stage as? PagamentoStage.Aguardando)?.pix?.amount ?: state.resumo.totalExibido
             Resumo(state.resumo, total = total, modifier = Modifier.fillMaxWidth())
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier.fillMaxWidth().bringIntoViewRequester(pixRequester),
+                contentAlignment = Alignment.Center,
+            ) {
                 when (val stage = state.stage) {
                     PagamentoStage.CriandoPedido -> TotemLoading(label = stringResource(R.string.bus_creating_order))
                     PagamentoStage.GerandoPix -> TotemLoading(label = stringResource(R.string.bus_generating_pix))
@@ -203,7 +225,7 @@ private fun Resumo(resumo: BusSaleState, total: Double, modifier: Modifier = Mod
         Surface(
             shape = RoundedCornerShape(TotemTheme.dimens.radiusXl),
             color = TotemPalette.Paper,
-            border = BorderStroke(1.5.dp, TotemPalette.Hairline),
+            border = BorderStroke(1.5.dp, TotemPalette.Outline),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
@@ -286,7 +308,7 @@ private fun PixSection(content: @Composable () -> Unit) {
     Surface(
         shape = RoundedCornerShape(TotemTheme.dimens.radiusXl),
         color = TotemPalette.Paper,
-        border = BorderStroke(1.5.dp, TotemPalette.Hairline),
+        border = BorderStroke(1.5.dp, TotemPalette.Outline),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -363,15 +385,49 @@ private fun PixPanel(stage: PagamentoStage.Aguardando) {
         val seg = stage.segundosRestantes % 60
         Text(
             text = stringResource(R.string.bus_pix_expires_in, "%02d:%02d".format(min, seg)),
-            style = MaterialTheme.typography.titleMedium,
-            color = if (stage.segundosRestantes < 120) TotemPalette.WarningDark else TotemPalette.InkMuted,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = if (stage.segundosRestantes < 120) TotemPalette.WarningDark else TotemPalette.Ink2,
         )
+        // G8: passo a passo numerado pra quem nunca pagou Pix por QR.
+        Column(
+            verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space8),
+            modifier = Modifier.widthIn(max = 520.dp),
+        ) {
+            listOf(R.string.bus_pix_step_1, R.string.bus_pix_step_2, R.string.bus_pix_step_3).forEachIndexed { i, res ->
+                PixStep(numero = i + 1, texto = stringResource(res))
+            }
+        }
+        // G6: dica em 18 sp Ink2 (não InkMuted miúdo).
         Text(
             text = stringResource(R.string.bus_pix_waiting),
-            style = MaterialTheme.typography.bodyLarge,
-            color = TotemPalette.InkMuted,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp),
+            color = TotemPalette.Ink2,
             textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(max = 420.dp),
+            modifier = Modifier.widthIn(max = 520.dp),
+        )
+    }
+}
+
+@Composable
+private fun PixStep(numero: Int, texto: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space12),
+    ) {
+        Box(
+            modifier = Modifier.size(36.dp).background(TotemPalette.Accent, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = numero.toString(),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = TotemPalette.Paper,
+            )
+        }
+        Text(
+            text = texto,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp),
+            color = TotemPalette.Ink,
         )
     }
 }
@@ -463,3 +519,5 @@ private fun decodeDataUri(dataUri: String?): ImageBitmap? {
         BitmapFactory.decodeByteArray(raw, 0, raw.size)?.asImageBitmap()
     }.getOrNull()
 }
+
+private const val QR_SCROLL_DELAY_MS = 150L

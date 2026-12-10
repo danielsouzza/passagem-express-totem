@@ -60,7 +60,7 @@
     <string name="passenger_error_doc_invalid">Documento inválido</string>
     <string name="passenger_error_name_required">Informe o nome</string>
     <string name="passenger_error_phone_required">Informe o celular</string>
-    <string name="passenger_error_phone_invalid">Celular inválido</string>
+    <string name="passenger_error_phone_invalid">Telefone inválido. Confira o DDD e o número</string>
     <string name="passenger_error_birthdate_required">Informe a data de nascimento</string>
     <string name="passenger_error_birthdate_invalid">Data inválida</string>
     <string name="passenger_error_generic">Falha ao salvar dados</string>

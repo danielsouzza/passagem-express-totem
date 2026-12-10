@@ -21,6 +21,11 @@ interface PedidoApi {
     @GET("api/pedidos/{id}/status")
     suspend fun obterStatus(@Path("id") pedidoId: Long): ApiEnvelope<StatusResponseDto>
 
+    // Cancela pedido não pago: o backend libera reservas/assentos e a order do Mercado Pago.
+    // Payload ignorado (JsonElement aceita qualquer formato).
+    @POST("api/pedidos/{id}/cancelar")
+    suspend fun cancelarPedido(@Path("id") pedidoId: Long): ApiEnvelope<JsonElement?>
+
     // Sem envelope {success,data,message}: array `[bilhete, voucher?]` (backend atual) ou o objeto
     // do bilhete (backend antigo). Lido como JsonElement e normalizado em `parseBilheteMapeado`.
     @GET("api/passagens/{id}/bilhete-mapeado")

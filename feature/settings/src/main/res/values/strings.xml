@@ -98,4 +98,6 @@
     <string name="settings_metodo_cartao_desc">Crédito ou débito na maquininha</string>
     <string name="settings_metodo_min">Pelo menos um meio de pagamento fica ativo em cada modalidade.</string>
     <string name="settings_metodo_unico_suportado">Por enquanto, esta modalidade aceita só %1$s.</string>
+    <string name="settings_subdomain_invalid">Use só letras minúsculas, números e hífen (sem hífen no início ou no fim).</string>
+    <string name="settings_subdomain_change_warning">Ao trocar de empresa, revise depois o porto, a embarcação e o terminal: os atuais são da empresa anterior.</string>
 </resources>

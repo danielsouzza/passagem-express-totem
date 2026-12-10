@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -18,7 +17,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Anchor
+import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ConfirmationNumber
+import androidx.compose.material.icons.filled.DirectionsBoat
+import androidx.compose.material.icons.filled.DirectionsBus
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.QrCode
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -233,36 +244,46 @@ private fun PinGate(
     onPinSubmit: () -> Unit,
     onExit: () -> Unit,
 ) {
+    // Mesmo padrão das telas de venda: campo no corpo, teclado fixo no rodapé (stickyBottom).
     TotemScreenScaffold(
+        icon = Icons.Filled.Lock,
         title = stringResource(R.string.settings_pin_title),
         subtitle = stringResource(R.string.settings_pin_subtitle),
+        showCancel = false,
+        footer = {
+            TotemSecondaryButton(text = stringResource(R.string.settings_exit), onClick = onExit)
+            Spacer(Modifier.width(TotemTheme.dimens.space12))
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                TotemPrimaryButton(
+                    text = stringResource(R.string.settings_pin_enter),
+                    onClick = onPinSubmit,
+                    enabled = state.pinInput.isNotEmpty(),
+                )
+            }
+        },
+        stickyBottom = {
+            TotemNumericKeypad(
+                label = stringResource(R.string.settings_pin_label),
+                currentValue = "•".repeat(state.pinInput.length),
+                onDigit = onPinDigit,
+                onBackspace = onPinBackspace,
+                onClose = onExit,
+                onDone = onPinSubmit,
+                doneLabel = stringResource(R.string.settings_pin_enter),
+                closeContentDesc = stringResource(R.string.settings_exit),
+                deleteContentDesc = stringResource(R.string.settings_keypad_delete),
+                showClose = false,
+            )
+        },
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space16),
-        ) {
-            if (state.pinError) {
-                Text(
-                    text = stringResource(R.string.settings_pin_error),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-            Box(modifier = Modifier.widthIn(max = 460.dp)) {
-                TotemNumericKeypad(
-                    label = stringResource(R.string.settings_pin_label),
-                    currentValue = "•".repeat(state.pinInput.length),
-                    onDigit = onPinDigit,
-                    onBackspace = onPinBackspace,
-                    onClose = onExit,
-                    onDone = onPinSubmit,
-                    doneLabel = stringResource(R.string.settings_pin_enter),
-                    closeContentDesc = stringResource(R.string.settings_exit),
-                    deleteContentDesc = stringResource(R.string.settings_keypad_delete),
-                )
-            }
-        }
+        TotemInputField(
+            label = stringResource(R.string.settings_pin_label),
+            value = "•".repeat(state.pinInput.length),
+            error = if (state.pinError) stringResource(R.string.settings_pin_error) else null,
+            focused = true,
+            onClick = {},
+            modifier = Modifier.fillMaxWidth(fraction = 0.4f),
+        )
     }
 }
 
@@ -286,6 +307,7 @@ private fun SettingsHub(
     onEditMetodosPagamento: () -> Unit = {},
 ) {
     TotemScreenScaffold(
+        icon = Icons.Filled.Settings,
         title = stringResource(R.string.settings_title),
         subtitle = stringResource(R.string.settings_subtitle),
         showCancel = false,
@@ -445,7 +467,7 @@ private fun SettingsEditor(
 ) {
     val field = state.editing ?: return
     val (onSave, canSave) = when (field) {
-        SettingsField.Subdomain -> onSaveSubdomain to true
+        SettingsField.Subdomain -> onSaveSubdomain to state.canSaveSubdomain
         SettingsField.Modalidades -> modalidadeActions.onSave to state.canSaveModalidades
         SettingsField.MetodosPagamento -> pagamentoActions.onSave to state.canSaveMetodosPagamento
         SettingsField.Terminal -> terminalActions.onSave to state.canSaveTerminal
@@ -459,6 +481,7 @@ private fun SettingsEditor(
     }
 
     TotemScreenScaffold(
+        icon = sectionIcon(field),
         title = stringResource(sectionTitleRes(field)),
         subtitle = stringResource(sectionSubtitleRes(field)),
         showCancel = false,
@@ -473,19 +496,39 @@ private fun SettingsEditor(
                 )
             }
         },
-        stickyBottom = if (state.keypadField != null) ({
-            SettingsKeypadSlot(
-                state = state,
-                onChar = onKeypadChar,
-                onBackspace = onKeypadBackspace,
-                onClose = onCloseKeypad,
-            )
-        }) else null,
+        stickyBottom = when {
+            // PIN novo: teclado numérico sempre aberto no rodapé, como no gate.
+            field == SettingsField.Pin -> ({
+                TotemNumericKeypad(
+                    label = stringResource(R.string.settings_pin_new_label),
+                    currentValue = "•".repeat(state.pinDraft.length),
+                    onDigit = onPinDraftDigit,
+                    onBackspace = onPinDraftBackspace,
+                    onClose = onCancelEdit,
+                    onDone = { if (state.canSavePin) onSavePin() },
+                    doneLabel = stringResource(R.string.settings_save),
+                    closeContentDesc = stringResource(R.string.settings_cancel),
+                    deleteContentDesc = stringResource(R.string.settings_keypad_delete),
+                    showClose = false,
+                )
+            })
+            state.keypadField != null -> ({
+                SettingsKeypadSlot(
+                    state = state,
+                    onChar = onKeypadChar,
+                    onBackspace = onKeypadBackspace,
+                    onClose = onCloseKeypad,
+                )
+            })
+            else -> null
+        },
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             when (field) {
                 SettingsField.Subdomain -> SubdomainEditor(
                     value = state.subdomainInput,
+                    valid = state.subdomainValido,
+                    changed = state.subdomainInput.trim() != state.currentSubdomain,
                     focused = state.keypadField == SettingsKeypadField.Subdomain,
                     onClick = { onOpenKeypad(SettingsKeypadField.Subdomain) },
                 )
@@ -555,45 +598,22 @@ private fun SettingsEditor(
                     focusedField = state.keypadField,
                     onOpenKeypad = onOpenKeypad,
                 )
-                SettingsField.Pin -> PinEditor(
-                    pinLength = state.pinDraft.length,
-                    onDigit = onPinDraftDigit,
-                    onBackspace = onPinDraftBackspace,
-                    onCancel = onCancelEdit,
-                    onDone = onSavePin,
-                )
+                SettingsField.Pin -> PinEditor(pinLength = state.pinDraft.length)
             }
         }
     }
 }
 
 @Composable
-private fun PinEditor(
-    pinLength: Int,
-    onDigit: (Char) -> Unit,
-    onBackspace: () -> Unit,
-    onCancel: () -> Unit,
-    onDone: () -> Unit,
-) {
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(modifier = Modifier.widthIn(max = 460.dp)) {
-            TotemNumericKeypad(
-                label = stringResource(R.string.settings_pin_new_label),
-                // Operador definindo o PIN: exibido mascarado, mas o botão Salvar valida o tamanho.
-                currentValue = "•".repeat(pinLength),
-                onDigit = onDigit,
-                onBackspace = onBackspace,
-                onClose = onCancel,
-                onDone = onDone,
-                doneLabel = stringResource(R.string.settings_save),
-                closeContentDesc = stringResource(R.string.settings_cancel),
-                deleteContentDesc = stringResource(R.string.settings_keypad_delete),
-            )
-        }
-    }
+private fun PinEditor(pinLength: Int) {
+    // Operador definindo o PIN: exibido mascarado; o teclado fica no stickyBottom e Salvar valida o tamanho.
+    TotemInputField(
+        label = stringResource(R.string.settings_pin_new_label),
+        value = "•".repeat(pinLength),
+        focused = true,
+        onClick = {},
+        modifier = Modifier.fillMaxWidth(fraction = 0.4f),
+    )
 }
 
 /**
@@ -631,7 +651,13 @@ private fun OrigemVendaEditor(
 }
 
 @Composable
-private fun SubdomainEditor(value: String, focused: Boolean, onClick: () -> Unit) {
+private fun SubdomainEditor(
+    value: String,
+    valid: Boolean,
+    changed: Boolean,
+    focused: Boolean,
+    onClick: () -> Unit,
+) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space12),
@@ -640,10 +666,19 @@ private fun SubdomainEditor(value: String, focused: Boolean, onClick: () -> Unit
             label = stringResource(R.string.settings_subdomain_label),
             value = value,
             placeholder = stringResource(R.string.settings_subdomain_hint),
+            error = if (valid) null else stringResource(R.string.settings_subdomain_invalid),
             focused = focused,
             onClick = onClick,
             modifier = Modifier.fillMaxWidth(fraction = 0.6f),
         )
+        if (changed) {
+            // Porto/embarcação/terminal salvos são da empresa anterior: o operador precisa revisá-los.
+            Text(
+                text = stringResource(R.string.settings_subdomain_change_warning),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -1057,6 +1092,19 @@ private fun SettingsKeypadSlot(
         spaceContentDesc = stringResource(R.string.settings_keypad_space),
         shiftContentDesc = stringResource(R.string.settings_keypad_shift),
     )
+}
+
+private fun sectionIcon(field: SettingsField): ImageVector = when (field) {
+    SettingsField.Subdomain -> Icons.Filled.Business
+    SettingsField.Modalidades -> Icons.Filled.ConfirmationNumber
+    SettingsField.MetodosPagamento -> Icons.Filled.Payments
+    SettingsField.Terminal -> Icons.Filled.DirectionsBus
+    SettingsField.Porto -> Icons.Filled.Anchor
+    SettingsField.Embarcacao -> Icons.Filled.DirectionsBoat
+    SettingsField.OrigemVenda -> Icons.Filled.QrCode
+    SettingsField.Printer -> Icons.Filled.Print
+    SettingsField.Language -> Icons.Filled.Language
+    SettingsField.Pin -> Icons.Filled.Lock
 }
 
 private fun sectionTitleRes(field: SettingsField): Int = when (field) {

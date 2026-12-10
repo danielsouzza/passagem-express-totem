@@ -50,6 +50,8 @@ data class TotemStatusBarState(
     val totalSteps: Int = 6,
     val onHomeClick: (() -> Unit)? = null,
     val onFilterClick: (() -> Unit)? = null,
+    /** Fluxo de ônibus: mostra "Passagem Express | Top Passagens" no lugar do logo sozinho. */
+    val coBrand: Boolean = false,
 )
 
 val LocalTotemStatusBar = staticCompositionLocalOf<TotemStatusBarState?> { null }
@@ -68,10 +70,14 @@ fun TotemStatusBar(state: TotemStatusBarState, modifier: Modifier = Modifier) {
                 .padding(top = TotemTheme.dimens.space24)
                 .padding(horizontal = TotemTheme.dimens.stagePaddingH),
         ) {
-            TotemLogo(
-                width = 170.dp,
-                modifier = Modifier.align(Alignment.CenterStart),
-            )
+            if (state.coBrand) {
+                TotemCoBrandLogo(modifier = Modifier.align(Alignment.CenterStart))
+            } else {
+                TotemLogo(
+                    width = 170.dp,
+                    modifier = Modifier.align(Alignment.CenterStart),
+                )
+            }
             Row(
                 modifier = Modifier.align(Alignment.CenterEnd),
                 verticalAlignment = Alignment.CenterVertically,

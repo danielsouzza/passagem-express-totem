@@ -11,7 +11,4 @@
     <string name="idle_choice_bus">Bus</string>
     <string name="idle_choice_bus_desc">Road trips all over Brazil</string>
     <string name="idle_choice_cta">Buy ticket</string>
-    <string name="idle_hero_boat">Boat ticket</string>
-    <string name="idle_hero_bus">Bus ticket</string>
-    <string name="idle_hero_payment">Pix or card</string>
 </resources>

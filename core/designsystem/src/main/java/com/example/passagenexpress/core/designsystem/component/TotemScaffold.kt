@@ -1,5 +1,18 @@
 package com.example.passagenexpress.core.designsystem.component
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import com.example.passagenexpress.core.designsystem.theme.LocalTotemNavDirection
+import com.example.passagenexpress.core.designsystem.theme.TotemMotionTokens
+import com.example.passagenexpress.core.designsystem.theme.TotemNavDirection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -39,13 +52,18 @@ import com.example.passagenexpress.core.designsystem.theme.TotemTheme
  */
 val LocalTotemCancelAction = staticCompositionLocalOf<(() -> Unit)?> { null }
 
+/** Guarda o último conteúdo não nulo do `stickyBottom` (não observável: lido na composição). */
+private class StickyBottomHolder {
+    var last: (@Composable () -> Unit)? = null
+}
+
 /**
  * Wraps a screen with optional title/subtitle header + body + sticky footer slot.
  *
  * Com `step` (ex.: `2`), o cabeçalho vira o de etapa: chip "Etapa 2 de 4" + barra segmentada de
  * progresso e, abaixo, o ícone da etapa ([icon], num quadrado colorido) ao lado do título e do
- * subtítulo, alinhados à esquerda. Sem `step`, cabeçalho centralizado simples (`eyebrow` só
- * aparece nesse modo).
+ * subtítulo, alinhados à esquerda. Sem `step` mas com [icon], o mesmo cabeçalho sem o progresso.
+ * Sem os dois, cabeçalho centralizado simples (`eyebrow` só aparece nesse modo).
  */
 @Composable
 fun TotemScreenScaffold(
@@ -70,6 +88,29 @@ fun TotemScreenScaffold(
         merged
     }
     val showInlineEyebrow = eyebrow != null && step == null
+    // Movimento ao trocar de tela: só cabeçalho + corpo deslizam um pouco (direita = avançar,
+    // esquerda = voltar). Topo e rodapé ficam parados — se repetem entre telas e o NavHost só faz
+    // fade. Consumido uma vez, na primeira composição desta tela.
+    val motion = TotemTheme.motion
+    val navDirection = LocalTotemNavDirection.current
+    val shiftPx = with(LocalDensity.current) { TotemMotionTokens.ScreenShift.toPx() }
+    val contentShift = remember {
+        val sign = when (navDirection.consume()) {
+            TotemNavDirection.Forward -> 1f
+            TotemNavDirection.Back -> -1f
+            else -> 0f
+        }
+        Animatable(sign * shiftPx)
+    }
+    LaunchedEffect(Unit) {
+        if (contentShift.value != 0f) {
+            contentShift.animateTo(0f, tween(motion.durationSlow, easing = motion.easeOut))
+        }
+    }
+    // Último conteúdo do stickyBottom: o slot vira null ao fechar, e a saída animada precisa dele.
+    val stickyHolder = remember { StickyBottomHolder() }
+    if (stickyBottom != null) stickyHolder.last = stickyBottom
+    val stickyContent = stickyBottom ?: stickyHolder.last
     Surface(
         modifier = modifier.fillMaxSize(),
         color = TotemPalette.Paper,
@@ -78,31 +119,51 @@ fun TotemScreenScaffold(
             if (statusBar != null) {
                 TotemStatusBar(state = statusBar)
             }
-            if (step != null && title != null) {
-                StepHeader(
-                    step = step,
-                    totalSteps = totalSteps,
-                    icon = icon,
-                    title = title,
-                    subtitle = subtitle,
-                )
-            } else if (showInlineEyebrow || title != null) {
-                ScaffoldHeader(
-                    eyebrow = if (showInlineEyebrow) eyebrow else null,
-                    title = title,
-                    subtitle = subtitle,
-                )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer { translationX = contentShift.value },
+            ) {
+                // Com ícone (mesmo sem etapa, ex.: configurações) usa o mesmo cabeçalho à esquerda das
+                // etapas da venda; sem `step`, só não desenha o chip/barra de progresso.
+                if (title != null && (step != null || icon != null)) {
+                    StepHeader(
+                        step = step,
+                        totalSteps = totalSteps,
+                        icon = icon,
+                        title = title,
+                        subtitle = subtitle,
+                    )
+                } else if (showInlineEyebrow || title != null) {
+                    ScaffoldHeader(
+                        eyebrow = if (showInlineEyebrow) eyebrow else null,
+                        title = title,
+                        subtitle = subtitle,
+                    )
 
+                }
             }
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .graphicsLayer { translationX = contentShift.value }
                     .padding(horizontal = TotemTheme.dimens.stagePaddingH),
                 contentAlignment = Alignment.TopStart,
             ) { body() }
-            if (stickyBottom != null) {
-                Box(modifier = Modifier.fillMaxWidth()) { stickyBottom() }
+            // Teclado/resumo fixo sobe do rodapé (revela + fade + abre espaço) e desce ao fechar,
+            // mais rápido na saída para não segurar a tela.
+            AnimatedVisibility(
+                visible = stickyBottom != null,
+                modifier = Modifier.fillMaxWidth(),
+                // Revela de baixo pra cima (ancorado embaixo = "sobe do rodapé") e o corpo encolhe
+                // junto, sem pulo de layout.
+                enter = expandVertically(tween(motion.durationBase, easing = motion.easeOut), expandFrom = Alignment.Bottom) +
+                    fadeIn(tween(motion.durationFast)),
+                exit = shrinkVertically(tween(motion.durationFast, easing = motion.easeIn), shrinkTowards = Alignment.Bottom) +
+                    fadeOut(tween(motion.durationFast)),
+            ) {
+                Box(modifier = Modifier.fillMaxWidth()) { stickyContent?.invoke() }
             }
             if (footer != null) {
                 HorizontalDivider(color = TotemPalette.Hairline)
@@ -144,7 +205,7 @@ fun TotemScreenScaffold(
  */
 @Composable
 private fun StepHeader(
-    step: Int,
+    step: Int?,
     totalSteps: Int,
     icon: ImageVector?,
     title: String,
@@ -157,7 +218,7 @@ private fun StepHeader(
             .padding(top = TotemTheme.dimens.space24, bottom = TotemTheme.dimens.space24),
         verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space20),
     ) {
-        Row(
+        if (step != null) Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space20),
         ) {

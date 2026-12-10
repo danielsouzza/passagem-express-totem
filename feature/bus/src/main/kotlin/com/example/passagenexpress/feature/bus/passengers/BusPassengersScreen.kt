@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -159,6 +160,17 @@ fun BusPassengersScreen(
             isLast = step == CampoPassageiro.Email || (step == CampoPassageiro.Nascimento && !state.ehContato(state.ativo)),
         )
     }
+
+    // P1 (LGPD): cadastro achado só é aplicado depois do "É você?".
+    state.lookupConfirm?.let { c ->
+        BusLookupConfirmDialog(
+            nome = c.nome,
+            documentoMascarado = c.documentoMascarado,
+            telefoneMascarado = c.telefoneMascarado,
+            onConfirmar = { viewModel.onConfirmarLookup(true) },
+            onRecusar = { viewModel.onConfirmarLookup(false) },
+        )
+    }
 }
 
 /** Cabeçalho da poltrona (mesmo visual do cabeçalho de cômodo do barco). */
@@ -207,7 +219,7 @@ private fun SeatCard(
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = TotemPalette.Paper,
-        border = BorderStroke(1.5.dp, TotemPalette.Hairline),
+        border = BorderStroke(1.5.dp, TotemPalette.Outline),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -249,15 +261,8 @@ private fun SeatCard(
                             color = TotemPalette.InkMuted,
                         )
                     }
-                    Text(
-                        text = stringResource(R.string.bus_edit),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = TotemPalette.Accent,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(TotemTheme.dimens.radiusPill))
-                            .clickable(onClick = onFill)
-                            .padding(horizontal = TotemTheme.dimens.space16, vertical = TotemTheme.dimens.space8),
-                    )
+                    // P4: "Editar" como botão de verdade (contorno azul, ≥ touchTarget), não link de texto.
+                    EditOutlinedButton(text = stringResource(R.string.bus_edit), onClick = onFill)
                 }
                 else -> TotemPrimaryButton(
                     text = stringResource(R.string.bus_fill_data),
@@ -266,6 +271,30 @@ private fun SeatCard(
                     leading = { Icon(Icons.Filled.Add, null, modifier = Modifier.size(18.dp)) },
                 )
             }
+        }
+    }
+}
+
+/** P4: ação secundária do card como botão com contorno azul e alvo de toque ≥ touchTarget (igual ao barco). */
+@Composable
+private fun EditOutlinedButton(text: String, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(TotemTheme.dimens.radiusPill),
+        color = TotemPalette.Paper,
+        contentColor = TotemPalette.Accent,
+        border = BorderStroke(2.dp, TotemPalette.Accent),
+        modifier = Modifier
+            .heightIn(min = TotemTheme.dimens.touchTarget)
+            .clip(RoundedCornerShape(TotemTheme.dimens.radiusPill))
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = TotemTheme.dimens.space24, vertical = TotemTheme.dimens.space12),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space8),
+        ) {
+            Icon(imageVector = Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(24.dp))
+            Text(text = text, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
         }
     }
 }
@@ -472,8 +501,12 @@ private fun FieldKeypad(
 ) {
     val label = when (campo) {
         CampoPassageiro.Documento -> stringResource(docLabel(form.tipoDoc))
-        // Contador "x/60" junto do rótulo: o teclado bloqueia a digitação no máximo.
-        CampoPassageiro.Nome -> "${stringResource(R.string.bus_passenger_name)} · ${form.nome.length}/${NomePassageiro.MAX_CARACTERES}"
+        // P7: contador "x/60" só perto do limite (o teclado bloqueia a digitação no máximo).
+        CampoPassageiro.Nome -> if (form.nome.length > NomePassageiro.MAX_CARACTERES - NOME_AVISO_RESTANTES) {
+            "${stringResource(R.string.bus_passenger_name)} · ${form.nome.length}/${NomePassageiro.MAX_CARACTERES}"
+        } else {
+            stringResource(R.string.bus_passenger_name)
+        }
         CampoPassageiro.Telefone -> stringResource(R.string.bus_passenger_phone_required)
         CampoPassageiro.Nascimento -> stringResource(R.string.bus_passenger_birth)
         CampoPassageiro.Email -> stringResource(R.string.bus_passenger_email)
@@ -509,6 +542,7 @@ private fun FieldKeypad(
             showClose = showClose,
             // E-mail não começa com maiúscula.
             autoCapitalize = campo != CampoPassageiro.Email,
+            emailMode = campo == CampoPassageiro.Email,
         )
     } else {
         TotemNumericKeypad(
@@ -523,9 +557,14 @@ private fun FieldKeypad(
             deleteContentDesc = deleteDesc,
             error = error,
             showClose = showClose,
+            // P2: RG pode terminar em "X" (dígito verificador).
+            extraKey = if (campo == CampoPassageiro.Documento && form.tipoDoc == TipoDocOnibus.Rg) 'X' else null,
         )
     }
 }
+
+/** P7: o contador do nome aparece quando faltam até 10 caracteres. */
+private const val NOME_AVISO_RESTANTES = 10
 
 @Composable
 private fun modalTitle(step: CampoPassageiro, position: Int): String {

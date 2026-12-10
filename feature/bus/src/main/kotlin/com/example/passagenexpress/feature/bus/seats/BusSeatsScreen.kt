@@ -1,7 +1,7 @@
 package com.example.passagenexpress.feature.bus.seats
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material3.Icon
@@ -31,10 +33,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.passagenexpress.core.designsystem.component.TotemErrorState
@@ -50,6 +53,8 @@ import com.example.passagenexpress.core.domain.model.onibus.PrecoOnibus
 import com.example.passagenexpress.feature.bus.R
 import com.example.passagenexpress.feature.bus.search.TOTAL_STEPS
 import com.example.passagenexpress.feature.bus.ui.BusTripInfoBanner
+import com.example.passagenexpress.feature.bus.ui.duracaoLegivel
+import com.example.passagenexpress.feature.bus.ui.duracaoMinutos
 import com.example.passagenexpress.feature.bus.ui.formatMoney
 
 /**
@@ -78,6 +83,9 @@ fun BusSeatsScreen(
     // Orientação no subtítulo, como o "Selecione o tipo e a quantidade…" dos cômodos do barco.
     val dica = state.quantidadeExigida?.let { stringResource(R.string.bus_seats_pick_exact, it) }
         ?: stringResource(R.string.bus_seats_pick_free, BusSeatsViewModel.MAX_ASSENTOS)
+    val assentosCarregados = (state.mapa as? MapaState.Loaded)?.assentos
+    val temResumo = assentosCarregados != null && state.selecionados.isNotEmpty()
+    val temErro = state.erroBloqueio != null
     TotemScreenScaffold(
         step = 3,
         icon = Icons.Filled.EventSeat,
@@ -102,6 +110,22 @@ fun BusSeatsScreen(
                 )
             }
         },
+        // R2: total parcial (e o erro de reserva) fixos acima do rodapé — sempre visíveis, mesmo com a
+        // grade rolada. Assentos da perna atual vêm do mapa carregado.
+        stickyBottom = if (temResumo || temErro) ({
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (temErro) {
+                    TransientErrorBanner(
+                        // Nunca mostra a mensagem crua do back (técnica / em inglês).
+                        message = stringResource(R.string.bus_seats_lock_error),
+                        onDismiss = viewModel::onDismissError,
+                    )
+                }
+                if (assentosCarregados != null && state.selecionados.isNotEmpty()) {
+                    SelectionSummary(state, assentosCarregados)
+                }
+            }
+        }) else null,
     ) {
         val perna = state.perna
         when {
@@ -134,25 +158,22 @@ fun BusSeatsScreen(
                         saida = perna.saida,
                         // A chegada/duração da viagem só valem pra perna final / viagem direta.
                         chegada = if (ultimaPerna) state.viagem?.chegada else null,
-                        duracao = if (state.totalPernas == 1) state.viagem?.duracao else null,
+                        duracao = if (state.totalPernas == 1) {
+                            state.viagem?.let { duracaoLegivel(duracaoMinutos(it.duracao, it.saida, it.chegada)) }
+                        } else {
+                            null
+                        },
                     )
                     if (state.totalPernas > 1) {
                         LegPill(text = stringResource(R.string.bus_leg_of, state.pernaIndex + 1, state.totalPernas))
                     }
                     Legend()
-                    SelectionSummary(state, assentos)
                     SeatGrid(
                         assentos = assentos,
                         selecionados = state.selecionados.toSet(),
                         meusBloqueios = meus,
                         onClick = viewModel::onSeatToggled,
                     )
-                    state.erroBloqueio?.let { erro ->
-                        TransientErrorBanner(
-                            message = erro.ifBlank { stringResource(R.string.bus_seats_lock_error) },
-                            onDismiss = viewModel::onDismissError,
-                        )
-                    }
                     Spacer(Modifier.height(TotemTheme.dimens.space12))
                 }
             }
@@ -175,59 +196,110 @@ private fun LegPill(text: String) {
     }
 }
 
-/** "Poltronas 12, 20 · R$ …" — total parcial das escolhidas (a orientação fica no subtítulo). */
+/**
+ * R2: barra de total parcial (mesmo visual do SelectedSection do barco): "2 poltronas: 12, 20" à
+ * esquerda e "Total parcial R$ …" à direita.
+ */
 @Composable
 private fun SelectionSummary(state: BusSeatsUiState, assentos: List<AssentoOnibus>) {
     if (state.selecionados.isEmpty()) return
     val preco = assentos.associate { it.label to it.valor }
-    val total = PrecoOnibus.arredondar(state.selecionados.sumOf { PrecoOnibus.comTaxa(preco[it] ?: 0.0) })
-    Text(
-        text = stringResource(R.string.bus_seats_selected_summary, state.selecionados.joinToString(), formatMoney(total)),
-        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-        color = TotemPalette.Accent,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth(),
-    )
+    val total = PrecoOnibus.arredondar(state.selecionados.sumOf { PrecoOnibus.comTaxa(preco[it] ?: 0.0, state.taxaConveniencia) })
+    val qtd = state.selecionados.size
+    Surface(color = TotemPalette.AccentTint, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = TotemTheme.dimens.space32, vertical = TotemTheme.dimens.space16),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space16),
+        ) {
+            Text(
+                text = pluralStringResource(R.plurals.bus_seats_selected_count, qtd, qtd, state.selecionados.joinToString()),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = TotemPalette.Ink,
+                modifier = Modifier.weight(1f),
+            )
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space8)) {
+                Text(
+                    text = stringResource(R.string.bus_partial_total),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TotemPalette.Ink2,
+                )
+                Text(
+                    text = formatMoney(total),
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    color = TotemPalette.Accent,
+                )
+            }
+        }
+    }
 }
 
-// Mesmas cores da legenda do barco (RoomScreen.LegendColors).
-private object LegendColors {
-    val Free = Color(0xFF22C55E)
-    val Selected = TotemPalette.Accent
-    val Unavailable = Color(0xFF9CA3AF)
-    val Empty = Color(0xFFE5E7EB)
+/**
+ * B2/R3: estados da poltrona com contraste AA e ícone além da cor (doc UX, tabela R3):
+ * Livre = branco, borda 2 dp azul, número azul · Sua escolha = azul, número branco + ✓ ·
+ * Ocupada = cinza claro, número #767068 + ✕.
+ */
+private object SeatColors {
+    val FreeBg = TotemPalette.Paper
+    val FreeInk = Color(0xFF0311CA)
+    val SelectedBg = Color(0xFF0311CA)
+    val SelectedInk = Color.White
+    val TakenBg = Color(0xFFEDEAE3)
+    val TakenInk = Color(0xFF767068)
 }
+
+private enum class SeatState { Free, Selected, Taken }
 
 @Composable
 private fun Legend() {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space32, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        LegendDot(LegendColors.Free, stringResource(R.string.bus_seat_free))
-        LegendDot(LegendColors.Selected, stringResource(R.string.bus_seat_selected))
-        LegendDot(LegendColors.Unavailable, stringResource(R.string.bus_seat_taken))
+        LegendItem(SeatState.Free, stringResource(R.string.bus_seat_free))
+        LegendItem(SeatState.Selected, stringResource(R.string.bus_seat_selected))
+        LegendItem(SeatState.Taken, stringResource(R.string.bus_seat_taken))
     }
 }
 
 @Composable
-private fun LegendDot(color: Color, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(modifier = Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(color))
+private fun LegendItem(estado: SeatState, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space8)) {
+        SeatSwatch(estado = estado, modifier = Modifier.size(36.dp), iconSize = 20.dp)
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-            color = TotemPalette.InkMuted,
+            style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Medium),
+            color = TotemPalette.Ink2,
         )
     }
 }
 
-/**
- * Grade vertical como a do barco: cada linha da tela é uma fileira do ônibus (`coluna`, frente no
- * topo) e cada coluna é a posição lateral (`linha`, invertida como no mobile do site). A posição
- * lateral que não tem nenhuma poltrona é o corredor (espaço vazio, mais estreito).
- */
+/** Amostra da legenda: mesma cor/borda/ícone da poltrona, sem número. */
+@Composable
+private fun SeatSwatch(estado: SeatState, modifier: Modifier, iconSize: androidx.compose.ui.unit.Dp) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = when (estado) {
+            SeatState.Free -> SeatColors.FreeBg
+            SeatState.Selected -> SeatColors.SelectedBg
+            SeatState.Taken -> SeatColors.TakenBg
+        },
+        border = if (estado == SeatState.Free) BorderStroke(2.dp, SeatColors.FreeInk) else null,
+        modifier = modifier,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            when (estado) {
+                SeatState.Selected -> Icon(Icons.Filled.Check, null, tint = SeatColors.SelectedInk, modifier = Modifier.size(iconSize))
+                SeatState.Taken -> Icon(Icons.Filled.Close, null, tint = SeatColors.TakenInk, modifier = Modifier.size(iconSize))
+                SeatState.Free -> Unit
+            }
+        }
+    }
+}
+
 @Composable
 private fun SeatGrid(
     assentos: List<AssentoOnibus>,
@@ -254,8 +326,8 @@ private fun SeatGrid(
         Icon(
             Icons.Filled.DirectionsBus,
             contentDescription = stringResource(R.string.bus_driver),
-            tint = TotemPalette.InkSoft,
-            modifier = Modifier.size(32.dp),
+            tint = TotemPalette.InkMuted,
+            modifier = Modifier.size(40.dp),
         )
         Spacer(Modifier.height(8.dp))
         for (fileira in minColuna..maxColuna) {
@@ -293,24 +365,47 @@ private fun SeatChip(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val bg = when {
-        assento == null -> LegendColors.Empty
-        selected -> LegendColors.Selected
-        ocupado -> LegendColors.Unavailable
-        else -> LegendColors.Free
+    // Posição sem poltrona numa fileira: espaço vazio (não confunde com "ocupada").
+    if (assento == null) {
+        Spacer(modifier)
+        return
+    }
+    val estado = when {
+        selected -> SeatState.Selected
+        ocupado -> SeatState.Taken
+        else -> SeatState.Free
+    }
+    val (bg, ink) = when (estado) {
+        SeatState.Free -> SeatColors.FreeBg to SeatColors.FreeInk
+        SeatState.Selected -> SeatColors.SelectedBg to SeatColors.SelectedInk
+        SeatState.Taken -> SeatColors.TakenBg to SeatColors.TakenInk
     }
     Surface(
         shape = RoundedCornerShape(8.dp),
         color = bg,
-        modifier = modifier.let { m -> if (onClick != null) m.clickable(onClick = onClick) else m },
+        border = if (estado == SeatState.Free) BorderStroke(2.dp, SeatColors.FreeInk) else null,
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .let { m -> if (onClick != null) m.clickable(onClick = onClick) else m },
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            if (assento != null) {
-                Text(
-                    text = assento.numeracao,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = TotemPalette.Paper,
+        Box {
+            Text(
+                text = assento.numeracao,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = ink,
+                modifier = Modifier.align(Alignment.Center),
+            )
+            // Ícone no canto (igual ao barco): estado legível sem depender só da cor.
+            when (estado) {
+                SeatState.Selected -> Icon(
+                    Icons.Filled.Check, null, tint = ink,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp),
                 )
+                SeatState.Taken -> Icon(
+                    Icons.Filled.Close, null, tint = ink,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp),
+                )
+                SeatState.Free -> Unit
             }
         }
     }
@@ -318,19 +413,26 @@ private fun SeatChip(
 
 @Composable
 private fun TransientErrorBanner(message: String, onDismiss: () -> Unit) {
-    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+    Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = TotemTheme.dimens.space16, vertical = TotemTheme.dimens.space8),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = TotemTheme.dimens.space32, vertical = TotemTheme.dimens.space8),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space12),
         ) {
+            // P8/P9: erro em 18 sp com ícone.
+            Icon(Icons.Filled.ErrorOutline, null, tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(28.dp))
             Text(
                 text = message,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = onDismiss) {
-                Icon(Icons.Filled.Close, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+            IconButton(onClick = onDismiss, modifier = Modifier.size(TotemTheme.dimens.touchTarget)) {
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.bus_dismiss),
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                )
             }
         }
     }

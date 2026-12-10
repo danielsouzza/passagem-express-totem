@@ -10,6 +10,7 @@ import com.example.passagenexpress.core.domain.model.PaperWidth
 import com.example.passagenexpress.core.domain.model.Porto
 import com.example.passagenexpress.core.domain.model.TotemConfig
 import com.example.passagenexpress.core.domain.printer.UsbPrinterDevice
+import com.example.passagenexpress.core.domain.validation.Subdominio
 
 data class SettingsUiState(
     val loading: Boolean = true,
@@ -49,6 +50,8 @@ data class SettingsUiState(
     val savedNotice: SettingsField? = null,
     // Editor de subdomínio.
     val subdomainInput: String = "",
+    /** Salvando o subdomínio (vai à rede sincronizar o tema): trava o botão Salvar. */
+    val saving: Boolean = false,
     // Editor de porto.
     val portos: PortosState = PortosState.Idle,
     val portoSearchQuery: String = "",
@@ -90,7 +93,10 @@ data class SettingsUiState(
     val canSaveEmbarcacao: Boolean
         get() = selectedEmbarcacao != null || currentPortoNome.isNotEmpty() ||
             Modalidade.Hidroviario !in currentModalidades
-    val canSavePrinter: Boolean get() = selectedPrinter != null
+    /** Largura do papel salva mesmo sem impressora detectada; a impressora em si é opcional. */
+    val canSavePrinter: Boolean get() = true
+    val subdomainValido: Boolean get() = Subdominio.valido(subdomainInput)
+    val canSaveSubdomain: Boolean get() = subdomainValido && !saving
 
     /** Origem do barco já configurada (porto ou embarcação). */
     val hidroviarioConfigurado: Boolean get() = currentPortoNome.isNotEmpty() || currentEmbarcacaoId != null

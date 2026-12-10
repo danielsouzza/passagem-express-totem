@@ -5,6 +5,7 @@
     <string name="trip_subtitle_origin">Departing from %1$s</string>
     <string name="trip_loading">Searching trips…</string>
     <string name="trip_error_title">Failed to load trips</string>
+    <string name="trip_error_message">We couldn\'t load the trips. Please try again.</string>
     <string name="trip_filter_destinations_error">Could not load destinations. Please try again.</string>
     <string name="trip_empty_title">No trips on this date</string>
     <string name="trip_empty_message">There are no trips available for the selected date.</string>

@@ -67,4 +67,13 @@
     <string name="setup_terminal_error_title">Falha ao buscar terminais</string>
     <string name="setup_terminal_all">Todos os terminais de %1$s - %2$s</string>
     <string name="setup_terminal_selected">Terminal escolhido</string>
+    <string name="setup_unlock_title">Acesso do operador</string>
+    <string name="setup_unlock_subtitle">Este totem já está configurado. Digite o PIN do operador para refazer a configuração.</string>
+    <string name="setup_unlock_label">PIN do operador</string>
+    <string name="setup_unlock_error">PIN incorreto. Tente novamente.</string>
+    <string name="setup_unlock_enter">Entrar</string>
+    <string name="setup_subdomain_invalid">Use só letras minúsculas, números e hífen (sem hífen no início ou no fim).</string>
+    <string name="setup_save_error">Não foi possível concluir. Verifique a conexão e tente de novo.</string>
+    <string name="setup_embarcacao_required">Sem porto definido, escolha uma embarcação para continuar.</string>
+    <string name="setup_load_embarcacoes_error_title">Falha ao carregar embarcações</string>
 </resources>

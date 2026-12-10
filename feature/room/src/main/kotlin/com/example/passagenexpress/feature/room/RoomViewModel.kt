@@ -115,7 +115,10 @@ class RoomViewModel @Inject constructor(
     }
 
     fun onAvancar() {
-        if (_uiState.value.startingSale || _uiState.value.selecionados.isEmpty()) return
+        // Reserva ainda em voo: se ela falhar, o cômodo sai da seleção, mas a venda já teria
+        // sido iniciada com ele. Espera a resposta (o botão volta a responder em seguida).
+        val atual = _uiState.value
+        if (atual.startingSale || atual.reservaInFlight || atual.selecionados.isEmpty()) return
         _uiState.update { it.copy(startingSale = true, erroTransitorio = null) }
         viewModelScope.launch {
             val sel = _uiState.value.selecionados
@@ -183,6 +186,13 @@ class RoomViewModel @Inject constructor(
                 else -> Mode.Livres
             }
 
+            // Sem a lista de livres, o modo "livre" mostraria tudo esgotado (quantidade 0) em vez
+            // do erro com "Tentar de novo". Nos outros modos ela só alimenta os tipos avulsos.
+            if (mode == Mode.Livres && livresResult is AppResult.Failure) {
+                _uiState.update { it.copy(content = RoomContentState.Error(livresResult.error.message)) }
+                return@launch
+            }
+
             val tiposLivresCamarotes = bucketsForOutros(trecho.tiposComodos, livres)
             val tiposLivresAll = bucketsForLivres(trecho, livres)
 
@@ -208,9 +218,7 @@ class RoomViewModel @Inject constructor(
                                 ),
                             )
                         }
-                        is AppResult.Failure -> RoomContentState.Error(
-                            res.error.message ?: "Erro ao carregar poltronas",
-                        )
+                        is AppResult.Failure -> RoomContentState.Error(res.error.message)
                     }
                 }
                 Mode.Camarotes -> {
@@ -220,9 +228,7 @@ class RoomViewModel @Inject constructor(
                             camarotes = res.value[CAMAROTE_TIPO_ID].orEmpty(),
                             tiposLivres = tiposLivresCamarotes,
                         )
-                        is AppResult.Failure -> RoomContentState.Error(
-                            res.error.message ?: "Erro ao carregar camarotes",
-                        )
+                        is AppResult.Failure -> RoomContentState.Error(res.error.message)
                     }
                 }
                 Mode.Livres -> RoomContentState.Livres(tipos = tiposLivresAll)

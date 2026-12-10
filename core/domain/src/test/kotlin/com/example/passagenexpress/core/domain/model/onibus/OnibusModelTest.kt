@@ -16,6 +16,22 @@ class OnibusModelTest {
     }
 
     @Test
+    fun `preco exibido usa a taxa do tema`() {
+        assertEquals(114.0, PrecoOnibus.comTaxa(100.0, 0.14), 0.001)
+        assertEquals(100.0, PrecoOnibus.comTaxa(100.0, 0.0), 0.001)
+    }
+
+    @Test
+    fun `percentual do tema vira fracao e invalido vira null`() {
+        assertEquals(0.14, PrecoOnibus.taxaDePercentual(14.0)!!, 0.0001)
+        assertEquals(0.0, PrecoOnibus.taxaDePercentual(0.0)!!, 0.0)
+        assertEquals(null, PrecoOnibus.taxaDePercentual(null))
+        assertEquals(null, PrecoOnibus.taxaDePercentual(-1.0))
+        assertEquals(null, PrecoOnibus.taxaDePercentual(150.0))
+        assertEquals(null, PrecoOnibus.taxaDePercentual(Double.NaN))
+    }
+
+    @Test
     fun `opcoes de terminal - cidade com varios terminais poe a rodoviaria primeiro e o agregado no fim`() {
         val terminais = listOf(
             Terminal(1, "Sao Paulo, SP - TODOS", "SP", "São Paulo", null, "sao-paulo-sp-todos", "sao-paulo-sp-todos"),

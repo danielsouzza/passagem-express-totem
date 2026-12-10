@@ -162,7 +162,7 @@ private fun RoomContent(
                 TotemLoading(label = stringRes(R.string.room_loading))
             state.content is RoomContentState.Error -> TotemErrorState(
                 title = stringRes(R.string.room_error_title),
-                message = state.content.message,
+                message = state.content.message ?: stringRes(R.string.room_error_message),
                 actionLabel = stringRes(R.string.room_retry),
                 onAction = onRetry,
             )

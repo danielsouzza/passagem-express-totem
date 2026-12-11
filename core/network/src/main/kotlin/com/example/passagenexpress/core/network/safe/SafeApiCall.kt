@@ -62,7 +62,15 @@ fun httpExceptionToAppError(e: HttpException): AppError {
     val code = e.code()
     // Mensagem técnica/5xx não vai para a UI (o backend devolve `$e->getMessage()` cru em alguns
     // 409, inclusive erros de banco) — a tela usa o texto amigável do contexto.
-    val msg = mensagemParaCliente(parseBackendMessage(e), code)
+    val raw = runCatching { e.response()?.errorBody()?.string() }.getOrNull()?.takeIf { it.isNotBlank() }
+    // Diagnóstico: código, método e caminho (sem query, headers ou token) e o começo do corpo.
+    val req = e.response()?.raw()?.request
+    android.util.Log.w(
+        "SafeApiCall",
+        "HTTP $code em ${req?.method} ${req?.url?.encodedPath}: ${raw?.take(ERROR_BODY_LOG_MAX)?.replace('\n', ' ')}",
+        e,
+    )
+    val msg = mensagemParaCliente(parseBackendMessage(raw), code)
     return when (code) {
         401, 403 -> AppError.Unauthorized(message = msg)
         404 -> AppError.NotFound(message = msg)
@@ -71,8 +79,9 @@ fun httpExceptionToAppError(e: HttpException): AppError {
     }
 }
 
-private fun parseBackendMessage(e: HttpException): String? = try {
-    val raw = e.response()?.errorBody()?.string()?.takeIf { it.isNotBlank() }
+private const val ERROR_BODY_LOG_MAX = 500
+
+private fun parseBackendMessage(raw: String?): String? = try {
     raw?.let { NetworkJson.decodeFromString(BackendErrorBody.serializer(), it).message }
         ?.takeIf { it.isNotBlank() }
 } catch (_: Exception) {

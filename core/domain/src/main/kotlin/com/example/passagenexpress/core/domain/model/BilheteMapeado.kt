@@ -85,14 +85,19 @@ data class BilheteOnibusItem(
  * Opcional; impresso em seguida ao bilhete, num corte próprio.
  */
 data class BilheteVoucher(
+    /** Nome do parceiro. */
     val parceiro: String,
     val codigo: String,
+    /** Nome do passageiro. */
     val passageiro: String,
     val trecho: String,
     val data: String,
     val nbpe: String,
     /** Código de barras: imagem em data URI (`data:image/...`) ou o texto do código. */
     val barcode: String,
+    val parceiroEndereco: String = "",
+    val parceiroTelefone: String = "",
+    val passageiroDoc: String = "",
 )
 
 data class BilheteAgencia(

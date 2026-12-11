@@ -98,16 +98,21 @@ fun BilheteOnibusItemDto.toDomain(): BilheteOnibusItem = BilheteOnibusItem(
     bilhete = mapa?.toDomain(),
 )
 
-/** Item `{"tipo": "voucher", ...}` da resposta de `bilhete-mapeado` (voucher de parceiro). */
+/**
+ * Item `{"tipo": "voucher", ...}` da resposta de `bilhete-mapeado` (voucher de parceiro).
+ * O backend (`Impressora::mapearVoucherBPe`) manda `parceiro` como objeto
+ * `{nome, endereco, telefone, site}` e `passageiro` como `{nome, doc}`; versões antigas mandavam
+ * texto. Por isso esses campos são lidos como [JsonElement] e aceitam os dois formatos.
+ */
 @Serializable
 data class BilheteVoucherDto(
     val tipo: String? = null,
-    val parceiro: String? = null,
+    val parceiro: JsonElement? = null,
     val codigo: String? = null,
-    val passageiro: String? = null,
+    val passageiro: JsonElement? = null,
     val trecho: String? = null,
     val data: String? = null,
-    val nbpe: String? = null,
+    val nbpe: JsonElement? = null,
     val barcode: String? = null,
 )
 
@@ -222,14 +227,30 @@ fun BilheteMapeadoDto.toDomain(): BilheteMapeado = BilheteMapeado(
 )
 
 fun BilheteVoucherDto.toDomain(): BilheteVoucher = BilheteVoucher(
-    parceiro = parceiro.orEmpty(),
+    parceiro = parceiro.campo("nome"),
+    parceiroEndereco = parceiro.campo("endereco", soObjeto = true),
+    parceiroTelefone = parceiro.campo("telefone", soObjeto = true),
     codigo = codigo.orEmpty(),
-    passageiro = passageiro.orEmpty(),
+    passageiro = passageiro.campo("nome"),
+    passageiroDoc = passageiro.campo("doc", soObjeto = true),
     trecho = trecho.orEmpty(),
     data = data.orEmpty(),
-    nbpe = nbpe.orEmpty(),
+    nbpe = nbpe.texto(),
     barcode = barcode.orEmpty(),
 )
+
+/** Texto de um primitivo JSON (string ou número); objeto, array e null viram "". */
+private fun JsonElement?.texto(): String =
+    (this as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content.orEmpty()
+
+/**
+ * Campo [chave] quando o elemento é objeto. Se for texto puro (formato antigo), devolve o próprio
+ * texto, a menos que [soObjeto] (campos que só existem no formato novo).
+ */
+private fun JsonElement?.campo(chave: String, soObjeto: Boolean = false): String = when (this) {
+    is JsonObject -> this[chave].texto()
+    else -> if (soObjeto) "" else texto()
+}
 
 /**
  * Corpo de `GET passagens/{id}/bilhete-mapeado` (sem envelope). O backend atual devolve um ARRAY
@@ -245,8 +266,13 @@ fun parseBilheteMapeado(body: JsonElement, json: Json = NetworkJson): BilheteMap
     }
     val bilheteObj = itens.firstOrNull { it.tipo() == null }
         ?: throw IllegalArgumentException("bilhete-mapeado sem item de bilhete (itens=${itens.size})")
+    // Voucher é acessório: formato inesperado não pode impedir a impressão do bilhete.
     val voucher = itens.firstOrNull { it.tipo().equals("voucher", ignoreCase = true) }
-        ?.let { json.decodeFromJsonElement(BilheteVoucherDto.serializer(), it).toDomain() }
+        ?.let { item ->
+            runCatching { json.decodeFromJsonElement(BilheteVoucherDto.serializer(), item).toDomain() }
+                .onFailure { e -> runCatching { android.util.Log.w("BilheteMapeado", "Voucher ignorado: formato inesperado", e) } }
+                .getOrNull()
+        }
     return json.decodeFromJsonElement(BilheteMapeadoDto.serializer(), bilheteObj)
         .toDomain()
         .copy(voucher = voucher)

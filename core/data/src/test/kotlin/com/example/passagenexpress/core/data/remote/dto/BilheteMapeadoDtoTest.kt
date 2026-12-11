@@ -174,4 +174,83 @@ class BilheteMapeadoDtoTest {
         assertTrue(!itens[1].pronto)
         assertNull(itens[1].bilhete)
     }
+
+    /**
+     * Mapa do barco no pagamento real (Pix/maquininha), quando o BP-e foi emitido na SEFAZ — formato
+     * de techrios `Impressora::mapearBilheteBPe`: `retorno` objeto, `qrcode`, `homologacao`,
+     * `comprador`, `rastreio` (objeto, ignorado), `invoice` numérico, agência com campos nulos.
+     */
+    @Test
+    fun `barco com BP-e emitido - retorno, qrcode e homologacao`() {
+        val body = """
+            [{"logo": "https://x/storage/logo.png", "invoice": 123456,
+              "pdf417": "data:image/png;base64, AAAA",
+              "agencia": {"cnpj": null, "nome": "AG", "endereco": null, "endereco_1": ", ", "endereco_2": ", , "},
+              "empresa": {"nome": "EMP", "cnpj_cpf": "123", "ie": null, "endereco": "R", "endereco_1": "a", "endereco_2": "b"},
+              "embarcacao": {"nome": "BARCO"},
+              "trecho": {"portoOrigem": "P", "municipioOrigem": "MANAUS (AM)", "municipioDestino": "PARINTINS (AM)"},
+              "viagem": {"linha": "Manaus x Parintins", "tipo": "Convencional com sanitário"},
+              "embarque": {"data": "10/12/26", "horario": "12:00", "observacao": ""},
+              "comodo": "(Rede 1)",
+              "valores": {"tarifa": "100,00", "taxaEmbarque": "5,00", "taxaAdicional": "0,00",
+                          "valorTotal": "105,00", "desconto": "0,00", "valorAPagar": "105,00"},
+              "formasPagamento": {"Pix": "105,00"}, "troco": "0,00",
+              "passageiros": ["PASSAGEIRO: DOC 1 - FULANO"],
+              "comprador": "COMPRADOR: DOC 1 - FULANO",
+              "bilhete": "BP-e nº 000000001 Série 000 10/12/2026 12:00:00",
+              "retorno": {"consulta": "Consulte pela Chave de Acesso em https://dfe-portal.svrs.rs.gov.br/BPE/Consulta",
+                          "chave_acesso": "1326 1212 3456", "ambiente": "EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO - SEM VALOR FISCAL",
+                          "contingencia": "EMITIDA EM CONTINGÊNCIA - Pendente de autorização"},
+              "homologacao": "EMITIDA EM HOMOLOGAÇÃO - SEM VALIDADE",
+              "codigoBarras": "PDF417: x",
+              "qrcode": "https://dfe-portal.svrs.rs.gov.br/bpe/qrCode?chBPe=13261212&tpAmb=2",
+              "rastreio": {"codigo": "ABC", "url": "https://r", "texto": "t"},
+              "validacao": "v", "tributos": "t", "observacoes": ["o1", "o2"]},
+             {"tipo": "voucher", "parceiro": "P", "codigo": "C"}]
+        """.trimIndent()
+        val bilhete = parseBilheteMapeado(json.parseToJsonElement(body), json)
+        assertEquals("1326 1212 3456", bilhete.retorno.chaveAcesso)
+        assertTrue(bilhete.qrcode.startsWith("https://dfe-portal"))
+        assertEquals("EMITIDA EM HOMOLOGAÇÃO - SEM VALIDADE", bilhete.homologacao)
+        assertEquals(mapOf("Pix" to "105,00"), bilhete.formasPagamento)
+        assertEquals("", bilhete.agencia.cnpj)
+        assertTrue(!bilhete.ehOnibus)
+        assertNotNull(bilhete.voucher)
+    }
+
+    @Test
+    fun `voucher no formato do backend - parceiro e passageiro como objeto`() {
+        // Formato real visto na developer (pedido 29279): quebrava o parse do bilhete inteiro.
+        val body = """
+            [{"empresa": {"nome": "E"}, "passageiros": ["P"], "bilhete": "BP-e 1"},
+             {"tipo": "voucher",
+              "parceiro": {"nome": "PRAÇA DE ALIMENTAÇÃO PIER TAPAJÓS", "endereco": "Av. Tocantins, 467",
+                           "telefone": "(93) 99120-4052", "site": null},
+              "codigo": "TAPA10",
+              "passageiro": {"nome": "FULANO DE TAL", "doc": "123.456.789-00"},
+              "trecho": "SANTAREM x MANAUS", "data": "10/12/2026 12:00",
+              "nbpe": 2169, "barcode": "VC-ABCD1234"}]
+        """.trimIndent()
+        val v = parseBilheteMapeado(json.parseToJsonElement(body), json).voucher
+        assertNotNull(v)
+        v!!
+        assertEquals("PRAÇA DE ALIMENTAÇÃO PIER TAPAJÓS", v.parceiro)
+        assertEquals("Av. Tocantins, 467", v.parceiroEndereco)
+        assertEquals("(93) 99120-4052", v.parceiroTelefone)
+        assertEquals("FULANO DE TAL", v.passageiro)
+        assertEquals("123.456.789-00", v.passageiroDoc)
+        assertEquals("2169", v.nbpe)
+        assertEquals("VC-ABCD1234", v.barcode)
+    }
+
+    @Test
+    fun `voucher com formato inesperado nao impede o bilhete`() {
+        val body = """
+            [{"empresa": {"nome": "E"}, "bilhete": "BP-e 1"},
+             {"tipo": "voucher", "codigo": {"x": 1}}]
+        """.trimIndent()
+        val bilhete = parseBilheteMapeado(json.parseToJsonElement(body), json)
+        assertEquals("BP-e 1", bilhete.bilhete)
+        assertEquals(null, bilhete.voucher)
+    }
 }

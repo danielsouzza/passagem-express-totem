@@ -2,6 +2,7 @@ package com.example.passagenexpress.core.network.di
 
 import com.example.passagenexpress.core.network.BuildConfig
 import com.example.passagenexpress.core.network.dns.LocalDevDns
+import com.example.passagenexpress.core.network.interceptor.ApiMonitorInterceptor
 import com.example.passagenexpress.core.network.interceptor.AuthInterceptor
 import com.example.passagenexpress.core.network.json.NetworkJson
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
@@ -44,8 +45,13 @@ object NetworkModule {
             .addInterceptor(authInterceptor)
 
         if (BuildConfig.ENABLE_HTTP_LOGGING) {
+            builder.addInterceptor(ApiMonitorInterceptor())
             builder.addInterceptor(
-                HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BODY }
+                HttpLoggingInterceptor().apply {
+                    level = HttpLoggingInterceptor.Level.BODY
+                    // O token da API não vai pro logcat (logs são compartilhados pra diagnóstico).
+                    redactHeader(AuthInterceptor.HEADER_API_KEY)
+                }
             )
             // Dev local via Traefik: qualquer `*.localhost` (techrios.localhost, techrios-<branch>
             // .localhost, …) resolve pra loopback no PC, mas não no emulador. `10.0.2.2` é o alias

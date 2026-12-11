@@ -7,6 +7,7 @@ import com.example.passagenexpress.core.domain.model.BilheteEmpresa
 import com.example.passagenexpress.core.domain.model.BilheteMapeado
 import com.example.passagenexpress.core.domain.model.BilheteOnibusInfo
 import com.example.passagenexpress.core.domain.model.BilheteOnibusItem
+import com.example.passagenexpress.core.domain.model.BilheteRastreio
 import com.example.passagenexpress.core.domain.model.BilheteRetorno
 import com.example.passagenexpress.core.domain.model.BilheteTrecho
 import com.example.passagenexpress.core.domain.model.BilheteLinhaValor
@@ -58,13 +59,23 @@ data class BilheteMapeadoDto(
      * Ônibus: sempre `"onibus"`.
      */
     val tipo: String? = null,
+    // --- Barco e ônibus ---
+    val retorno: BilheteRetornoDto? = null,
+    val qrcode: String? = null,
+    // --- Só no barco: presente quando a embarcação é rastreável ---
+    val rastreio: BilheteRastreioDto? = null,
     // --- Só no bilhete de ônibus (`api/onibus/pedidos/{id}/bilhete-mapeado`) ---
     val comprador: String? = null,
     val convenio: String? = null,
-    val retorno: BilheteRetornoDto? = null,
-    val qrcode: String? = null,
     val qrcodeEmbarque: String? = null,
     val onibus: BilheteOnibusInfoDto? = null,
+)
+
+@Serializable
+data class BilheteRastreioDto(
+    val codigo: String? = null,
+    val url: String? = null,
+    val texto: String? = null,
 )
 
 @Serializable
@@ -215,6 +226,9 @@ fun BilheteMapeadoDto.toDomain(): BilheteMapeado = BilheteMapeado(
     ),
     qrcode = qrcode.orEmpty(),
     qrcodeEmbarque = qrcodeEmbarque.orEmpty(),
+    rastreio = rastreio?.takeUnless { it.url.isNullOrBlank() }?.let {
+        BilheteRastreio(codigo = it.codigo.orEmpty(), url = it.url.orEmpty(), texto = it.texto.orEmpty())
+    },
     onibus = onibus?.let {
         BilheteOnibusInfo(
             prefixo = it.prefixo.orEmpty(),

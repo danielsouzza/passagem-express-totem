@@ -38,19 +38,29 @@ data class BilheteMapeado(
     val comprador: String = "",
     /** "TIPO DE DESCONTO: ..." — só quando a viação aplicou desconto (ônibus). */
     val convenio: String = "",
-    /** Bloco `retorno` do BP-e: consulta, chave de acesso e avisos fiscais (ônibus). */
+    /** Bloco `retorno` do BP-e: consulta, chave de acesso e avisos fiscais. */
     val retorno: BilheteRetorno = BilheteRetorno(),
-    /** Conteúdo do QR do BP-e (consulta SEFAZ); obrigatório no DABPE de ônibus. */
+    /** Conteúdo do QR do BP-e (consulta SEFAZ); só quando o BP-e foi autorizado. */
     val qrcode: String = "",
     /** Conteúdo do QR de embarque (Monitriip), lido na rodoviária/ônibus. */
     val qrcodeEmbarque: String = "",
     /** Dados brutos do ônibus (prefixo, plataforma, classe...). Null no barco. */
     val onibus: BilheteOnibusInfo? = null,
+    /** Rastreio da embarcação (barco). Null quando a embarcação não é rastreável. */
+    val rastreio: BilheteRastreio? = null,
 ) {
     val ehOnibus: Boolean get() = tipo.equals("onibus", ignoreCase = true)
 }
 
-/** Bloco `retorno` do bilhete de ônibus. Campos vazios quando o backend não manda. */
+/** Rastreio da embarcação: código e URL completa (conteúdo do QR). */
+data class BilheteRastreio(
+    val codigo: String = "",
+    val url: String = "",
+    /** "Acompanhe a embarcação em <url de exibição>, código de rastreio: <código>". */
+    val texto: String = "",
+)
+
+/** Bloco `retorno` do BP-e (barco e ônibus). Campos vazios quando o backend não manda. */
 data class BilheteRetorno(
     val consulta: String = "",
     /** Chave de acesso de 44 dígitos. */

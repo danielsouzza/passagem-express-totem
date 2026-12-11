@@ -216,6 +216,14 @@ class BilheteMapeadoDtoTest {
         assertEquals("", bilhete.agencia.cnpj)
         assertTrue(!bilhete.ehOnibus)
         assertNotNull(bilhete.voucher)
+        assertEquals("ABC", bilhete.rastreio?.codigo)
+        assertEquals("https://r", bilhete.rastreio?.url)
+    }
+
+    @Test
+    fun `barco sem rastreio - campo ausente vira null`() {
+        val b = parse("""[{"valores":{"tarifa":"10,00","valorTotal":"10,00","desconto":"0,00","valorAPagar":"10,00"},"rastreio":{"codigo":null,"url":""}}]""")
+        assertEquals(null, b.rastreio)
     }
 
     @Test

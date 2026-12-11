@@ -49,7 +49,6 @@ import com.example.passagenexpress.core.designsystem.component.TotemScrollFade
 import com.example.passagenexpress.core.designsystem.component.TotemSecondaryButton
 import com.example.passagenexpress.core.designsystem.theme.TotemPalette
 import com.example.passagenexpress.core.designsystem.theme.TotemTheme
-import com.example.passagenexpress.core.domain.model.onibus.PrecoOnibus
 import com.example.passagenexpress.core.domain.model.onibus.ViagemOnibus
 import com.example.passagenexpress.feature.bus.R
 import com.example.passagenexpress.feature.bus.Sentido
@@ -113,7 +112,7 @@ fun BusTripsScreen(
                             contentPadding = PaddingValues(vertical = TotemTheme.dimens.space8),
                         ) {
                             items(v.viagens, key = { it.tripUuid }) { viagem ->
-                                BusTripCard(viagem, state.taxaConveniencia) {
+                                BusTripCard(viagem) {
                                     viewModel.onViagemSelected(viagem)
                                     onTripSelected()
                                 }
@@ -197,7 +196,7 @@ private fun DayArrow(icon: ImageVector, description: String, enabled: Boolean, o
 }
 
 @Composable
-private fun BusTripCard(viagem: ViagemOnibus, taxaConveniencia: Double, onClick: () -> Unit) {
+private fun BusTripCard(viagem: ViagemOnibus, onClick: () -> Unit) {
     // T1/B3: sem zebra — card branco com borda neutra, igual ao TripCard do barco.
     Surface(
         modifier = Modifier
@@ -261,7 +260,7 @@ private fun BusTripCard(viagem: ViagemOnibus, taxaConveniencia: Double, onClick:
                     color = TotemPalette.Ink2,
                 )
                 Text(
-                    text = formatMoney(PrecoOnibus.comTaxa(viagem.valor, taxaConveniencia)),
+                    text = formatMoney(viagem.valor),
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 22.sp),
                     color = TotemPalette.Accent,
                 )

@@ -119,7 +119,8 @@
     <string name="bus_pix_expired_title">The QR Code expired</string>
     <string name="bus_pix_expired_message">Generate a new QR Code to complete the payment.</string>
     <string name="bus_pix_new_qr">Generate new QR Code</string>
-    <string name="bus_payment_confirmed">Payment confirmed!</string>
+    <string name="bus_payment_approved">Purchase approved!</string>
+    <string name="bus_payment_await_ticket">Please wait while your ticket prints…</string>
     <string name="bus_payment_error_title">Could not create the payment</string>
     <string name="bus_payment_error_message">Please try again. If the problem continues, ask for assistance.</string>
     <string name="bus_payment_refused_title">Payment declined</string>
@@ -133,12 +134,14 @@
     <string name="bus_generate_pix">Generate Pix</string>
 
     <!-- Printing -->
-    <string name="bus_print_title">Your ticket</string>
+    <string name="bus_print_title">Printing tickets</string>
     <string name="bus_print_issuing">Issuing your ticket…</string>
     <string name="bus_print_printing">Printing…</string>
-    <string name="bus_print_done_title">Ticket printed!</string>
-    <string name="bus_print_done_message">Take your ticket from the printer. It was also sent to the e-mail and phone provided. Have a nice trip!</string>
-    <string name="bus_print_finish">Finish (%1$d)</string>
+    <string name="bus_print_done_title">Tickets printed!</string>
+    <string name="bus_print_done_message">Take your tickets and have a great trip.</string>
+    <string name="bus_print_finish">Finish</string>
+    <string name="bus_print_continue">Buy another ticket</string>
+    <string name="bus_print_auto_return">Returning in %1$ds…</string>
     <string name="bus_print_failed_title">Could not print</string>
     <string name="bus_print_failed_hint">Do not worry: the ticket was also sent to the e-mail and phone provided.</string>
     <string name="bus_seats_title">Choose your seats</string>

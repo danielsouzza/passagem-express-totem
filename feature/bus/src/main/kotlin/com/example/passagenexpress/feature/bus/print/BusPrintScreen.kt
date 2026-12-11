@@ -1,18 +1,11 @@
 package com.example.passagenexpress.feature.bus.print
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,7 +18,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -36,7 +28,6 @@ import com.example.passagenexpress.core.designsystem.component.TotemPrimaryButto
 import com.example.passagenexpress.core.designsystem.component.TotemScreenScaffold
 import com.example.passagenexpress.core.designsystem.component.TotemSecondaryButton
 import com.example.passagenexpress.core.designsystem.theme.TotemPalette
-import com.example.passagenexpress.core.designsystem.theme.TotemTheme
 import com.example.passagenexpress.feature.bus.R
 import kotlinx.coroutines.delay
 
@@ -69,42 +60,27 @@ fun BusPrintScreen(
     }
 }
 
+// Mesmo layout da tela final do barco (feature/print/PrintScreen): título, mensagem,
+// "Voltando em Xs…" e "Continuar comprando".
 @Composable
 private fun Concluido(onFinished: () -> Unit) {
-    // Volta sozinho pro início depois de alguns segundos (próximo cliente).
-    var restante by remember { mutableIntStateOf(AUTO_FINISH_SECONDS) }
-    LaunchedEffect(Unit) {
-        while (restante > 0) {
-            delay(1_000)
-            restante--
-        }
-        onFinished()
-    }
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space16),
-        modifier = Modifier.widthIn(max = 640.dp).padding(24.dp),
-    ) {
-        Box(
-            modifier = Modifier.size(120.dp).background(TotemPalette.SuccessLight, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Filled.CheckCircle, null, tint = TotemPalette.Success, modifier = Modifier.size(72.dp))
-        }
+    val restante = contagemRegressiva(AUTO_FINISH_SECONDS, onFinished)
+    CenteredColumn {
         Text(
             text = stringResource(R.string.bus_print_done_title),
-            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.headlineMedium,
             color = TotemPalette.Ink,
             textAlign = TextAlign.Center,
         )
         Text(
             text = stringResource(R.string.bus_print_done_message),
             style = MaterialTheme.typography.bodyLarge,
-            color = TotemPalette.Ink2,
+            color = TotemPalette.InkMuted,
             textAlign = TextAlign.Center,
         )
+        AutoReturn(restante)
         TotemPrimaryButton(
-            text = stringResource(R.string.bus_print_finish, restante),
+            text = stringResource(R.string.bus_print_continue),
             onClick = onFinished,
             trailingArrow = false,
         )
@@ -114,26 +90,16 @@ private fun Concluido(onFinished: () -> Unit) {
 /** Sem impressora: sucesso com destaque pro envio ao telefone/e-mail + aviso de impressão não realizada. */
 @Composable
 private fun SemImpressora(onFinished: () -> Unit, destino: String?) {
-    var restante by remember { mutableIntStateOf(AUTO_FINISH_SECONDS) }
-    LaunchedEffect(Unit) {
-        while (restante > 0) {
-            delay(1_000)
-            restante--
-        }
-        onFinished()
-    }
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space20),
-        modifier = Modifier.widthIn(max = 640.dp).padding(24.dp),
-    ) {
+    val restante = contagemRegressiva(AUTO_FINISH_SECONDS, onFinished)
+    CenteredColumn {
         TotemEnviadoAoTelefone(
             titulo = stringResource(R.string.bus_print_sent_title),
             destino = destino,
             aviso = stringResource(R.string.bus_print_no_printer),
         )
+        AutoReturn(restante)
         TotemPrimaryButton(
-            text = stringResource(R.string.bus_print_finish, restante),
+            text = stringResource(R.string.bus_print_continue),
             onClick = onFinished,
             trailingArrow = false,
         )
@@ -144,21 +110,9 @@ private fun SemImpressora(onFinished: () -> Unit, destino: String?) {
 private fun Falhou(onRetry: () -> Unit, onFinish: () -> Unit, destino: String?) {
     // I1: cliente que foi embora não deixa o totem preso aqui — volta ao início sozinho.
     // Reinicia a contagem a cada "Tentar novamente" (a tela sai e volta pra este estado).
-    var restante by remember { mutableIntStateOf(FAIL_AUTO_FINISH_SECONDS) }
-    LaunchedEffect(Unit) {
-        while (restante > 0) {
-            delay(1_000)
-            restante--
-        }
-        onFinish()
-    }
-    // Mesma UX amigável do fluxo de barco: sem detalhe técnico pro cliente. Destaque no envio
-    // ao telefone/e-mail; a falha de impressão vira aviso.
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space20),
-        modifier = Modifier.widthIn(max = 640.dp).padding(24.dp),
-    ) {
+    val restante = contagemRegressiva(FAIL_AUTO_FINISH_SECONDS, onFinish)
+    // Sem detalhe técnico pro cliente: destaque no envio ao telefone/e-mail; a falha vira aviso.
+    CenteredColumn {
         TotemEnviadoAoTelefone(
             titulo = stringResource(R.string.bus_print_sent_title),
             destino = destino,
@@ -171,10 +125,44 @@ private fun Falhou(onRetry: () -> Unit, onFinish: () -> Unit, destino: String?) 
             textAlign = TextAlign.Center,
         )
         TotemPrimaryButton(text = stringResource(R.string.bus_retry), onClick = onRetry, trailingArrow = false)
-        TotemSecondaryButton(text = stringResource(R.string.bus_print_finish, restante), onClick = onFinish)
+        TotemSecondaryButton(text = stringResource(R.string.bus_print_finish), onClick = onFinish)
+        AutoReturn(restante)
     }
 }
 
-// I4: 15 s na tela de sucesso; I1: 60 s na falha (tempo de ler e tentar de novo).
-private const val AUTO_FINISH_SECONDS = 15
+/** Conta de [segundos] até 0 e chama [onFim]; devolve o tempo restante pra exibir. */
+@Composable
+private fun contagemRegressiva(segundos: Int, onFim: () -> Unit): Int {
+    var restante by remember { mutableIntStateOf(segundos) }
+    LaunchedEffect(Unit) {
+        while (restante > 0) {
+            delay(1_000)
+            restante--
+        }
+        onFim()
+    }
+    return restante
+}
+
+@Composable
+private fun AutoReturn(segundos: Int) {
+    Text(
+        text = stringResource(R.string.bus_print_auto_return, segundos),
+        style = MaterialTheme.typography.titleMedium,
+        color = TotemPalette.InkMuted,
+        textAlign = TextAlign.Center,
+    )
+}
+
+@Composable
+private fun CenteredColumn(content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier.padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) { content() }
+}
+
+// Mesmos tempos do barco: 10 s no sucesso; 60 s na falha (tempo de ler e tentar de novo).
+private const val AUTO_FINISH_SECONDS = 10
 private const val FAIL_AUTO_FINISH_SECONDS = 60

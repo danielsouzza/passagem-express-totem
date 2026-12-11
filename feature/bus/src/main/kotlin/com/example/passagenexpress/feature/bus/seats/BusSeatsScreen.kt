@@ -204,7 +204,7 @@ private fun LegPill(text: String) {
 private fun SelectionSummary(state: BusSeatsUiState, assentos: List<AssentoOnibus>) {
     if (state.selecionados.isEmpty()) return
     val preco = assentos.associate { it.label to it.valor }
-    val total = PrecoOnibus.arredondar(state.selecionados.sumOf { PrecoOnibus.comTaxa(preco[it] ?: 0.0, state.taxaConveniencia) })
+    val total = PrecoOnibus.arredondar(state.selecionados.sumOf { preco[it] ?: 0.0 })
     val qtd = state.selecionados.size
     Surface(color = TotemPalette.AccentTint, modifier = Modifier.fillMaxWidth()) {
         Row(

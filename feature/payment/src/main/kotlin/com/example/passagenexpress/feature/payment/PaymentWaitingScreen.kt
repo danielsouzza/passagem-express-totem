@@ -59,6 +59,7 @@ import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import com.airbnb.lottie.compose.rememberLottieComposition
 import com.example.passagenexpress.core.designsystem.component.TotemCancelButton
+import com.example.passagenexpress.core.designsystem.component.TotemCompraAprovada
 import com.example.passagenexpress.core.designsystem.component.TotemConfirmDialog
 import com.example.passagenexpress.core.designsystem.component.TotemPrimaryButton
 import com.example.passagenexpress.core.designsystem.component.TotemSecondaryButton
@@ -100,16 +101,19 @@ internal fun PaymentWaitingScreen(
     val mode = state.selectedMethod
     val totalMoney = remember(state.total) { formatMoneyValue(state.total) }
     val phase = resolveWaitingPhase(state)
-    val isSuccess = phase is WaitingPhase.Terminal && phase.isSuccess
     val isTerminal = phase is WaitingPhase.Terminal
+
+    // Aprovado: tela padrão de compra aprovada (a mesma do ônibus).
+    if (phase is WaitingPhase.Terminal && phase.isSuccess) {
+        TotemCompraAprovada(titulo = phase.title, aviso = stringRes(R.string.payment_waiting_await_ticket))
+        return
+    }
 
     Surface(modifier = Modifier.fillMaxSize(), color = TotemPalette.Paper) {
         Box(modifier = Modifier.fillMaxSize()) {
             // Fundo animado: ambient só quando aguardando; sucesso ganha um wash verde leve.
             if (!isTerminal) {
                 AnimatedAmbientBackground()
-            } else if (isSuccess) {
-                SuccessAmbientBackground()
             }
 
             Column(
@@ -142,11 +146,9 @@ internal fun PaymentWaitingScreen(
 
                 Spacer(Modifier.height(TotemTheme.dimens.space24))
 
-                // Logo abaixo do centro: valor destacado OU aviso de aguardar o bilhete.
+                // Logo abaixo do centro: valor destacado OU código do pedido (atendimento pendente).
                 val pedidoCodigo = (phase as? WaitingPhase.Terminal)?.pedidoCodigo
-                if (isSuccess) {
-                    AwaitTicketLabel()
-                } else if (pedidoCodigo != null) {
+                if (pedidoCodigo != null) {
                     PedidoCodigoBlock(pedidoCodigo)
                 } else {
                     AmountBlock(totalMoney = totalMoney, conferirNaMaquininha = mode == PaymentMethod.Card)
@@ -162,7 +164,6 @@ internal fun PaymentWaitingScreen(
 
                 ActionButton(
                     phase = phase,
-                    isSuccess = isSuccess,
                     mode = mode,
                     onCancel = onCancel,
                     onRetryPix = onRetryPix,
@@ -177,7 +178,6 @@ internal fun PaymentWaitingScreen(
 @Composable
 private fun ActionButton(
     phase: WaitingPhase,
-    isSuccess: Boolean,
     mode: PaymentMethod,
     onCancel: () -> Unit,
     onRetryPix: () -> Unit,
@@ -185,8 +185,6 @@ private fun ActionButton(
     onConcluir: () -> Unit,
 ) {
     when {
-        // Sucesso: sem botão aqui — segue automático pra impressão do bilhete.
-        isSuccess -> Unit
         // Atendimento pendente: só "Concluir" (volta ao início). Sem "Tentar novamente" — o
         // pagamento pode ter passado e o cliente não deve pagar de novo.
         phase is WaitingPhase.Terminal && phase.concluir -> TotemPrimaryButton(
@@ -482,30 +480,23 @@ private fun TerminalCenter(phase: WaitingPhase.Terminal) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space20),
     ) {
-        // Sucesso: Lottie de pagamento aprovado (halo + circle + check). Outros terminais
-        // mantêm o ícone estático com fundo tonal.
-        if (phase.isSuccess) {
-            ApprovedLottie()
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(220.dp)
-                    .background(bg, RoundedCornerShape(TotemTheme.dimens.radiusLg)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = phase.icon,
-                    contentDescription = null,
-                    tint = phase.tint,
-                    modifier = Modifier.size(120.dp),
-                )
-            }
+        Box(
+            modifier = Modifier
+                .size(220.dp)
+                .background(bg, RoundedCornerShape(TotemTheme.dimens.radiusLg)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = phase.icon,
+                contentDescription = null,
+                tint = phase.tint,
+                modifier = Modifier.size(120.dp),
+            )
         }
         Text(
             text = phase.title,
             style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
-            // Lottie de sucesso usa azul como cor principal — título acompanha.
-            color = if (phase.isSuccess) TotemPalette.Accent else TotemPalette.Ink,
+            color = TotemPalette.Ink,
             textAlign = TextAlign.Center,
         )
         if (phase.message != null) {
@@ -551,23 +542,6 @@ private fun LottieTile(
             )
         }
     }
-}
-
-/** Lottie de pagamento aprovado — toca uma vez (halo + circle + check + estrelas). */
-@Composable
-private fun ApprovedLottie() {
-    val composition by rememberLottieComposition(
-        LottieCompositionSpec.RawRes(R.raw.payment_approved)
-    )
-    val progress by animateLottieCompositionAsState(
-        composition = composition,
-        iterations = 1,
-    )
-    LottieAnimation(
-        composition = composition,
-        progress = { progress },
-        modifier = Modifier.size(440.dp),
-    )
 }
 
 @Composable
@@ -632,16 +606,6 @@ private fun PedidoCodigoBlock(codigo: String) {
             letterSpacing = (-1).sp,
         ),
         color = TotemPalette.Ink,
-        textAlign = TextAlign.Center,
-    )
-}
-
-@Composable
-private fun AwaitTicketLabel() {
-    Text(
-        text = stringRes(R.string.payment_waiting_await_ticket),
-        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
-        color = TotemPalette.InkMuted,
         textAlign = TextAlign.Center,
     )
 }
@@ -734,27 +698,6 @@ private fun BoxScope.AnimatedAmbientBackground() {
 }
 
 @Composable
-private fun BoxScope.SuccessAmbientBackground() {
-    val transition = rememberInfiniteTransition(label = "success-ambient")
-    val s1 by transition.animateFloat(
-        initialValue = 0.9f,
-        targetValue = 1.18f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "s1",
-    )
-    AmbientBlob(
-        modifier = Modifier
-            .align(Alignment.Center)
-            .size(900.dp)
-            .graphicsLayer { scaleX = s1; scaleY = s1; alpha = 0.7f },
-        color = TotemPalette.SuccessLight,
-    )
-}
-
-@Composable
 private fun AmbientBlob(modifier: Modifier, color: Color) {
     // Brush memoizado por cor — não recriar o gradiente radial a cada draw/recomposição.
     val brush = remember(color) {
@@ -793,38 +736,11 @@ private fun stringRes(id: Int): String = androidx.compose.ui.res.stringResource(
 private fun stringResFmt(id: Int, vararg args: Any): String =
     androidx.compose.ui.res.stringResource(id, *args)
 
-/**
- * Preview do estado terminal de sucesso — Lottie de pagamento aprovado + título azul +
- * countdown de auto-return. Renderiza só a parte visual do centro (Lottie + frase) num
- * fundo `Paper` pra mostrar o resultado final no Android Studio.
- */
+/** Preview da tela de compra aprovada (componente compartilhado com o ônibus). */
 @Preview(name = "Approved (success terminal)", widthDp = 800, heightDp = 720, showBackground = true)
 @Composable
 private fun ApprovedSuccessPreview() {
     com.example.passagenexpress.core.designsystem.theme.TotemTheme {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(TotemPalette.Paper),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space20),
-            ) {
-                ApprovedLottie()
-                Text(
-                    text = "Pagamento aprovado!",
-                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
-                    color = TotemPalette.Accent,
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    text = "Voltando em 5s…",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
-                    color = TotemPalette.InkMuted,
-                )
-            }
-        }
+        TotemCompraAprovada(titulo = "Compra aprovada!", aviso = "Aguarde a impressão do seu bilhete…")
     }
 }

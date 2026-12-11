@@ -57,6 +57,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.passagenexpress.core.designsystem.component.TotemLoading
 import com.example.passagenexpress.core.designsystem.component.TotemNumericKeypad
 import com.example.passagenexpress.core.designsystem.component.TotemPrimaryButton
+import com.example.passagenexpress.core.designsystem.component.TotemCompraAprovada
 import com.example.passagenexpress.core.designsystem.component.TotemScreenScaffold
 import com.example.passagenexpress.core.designsystem.component.TotemScrollFadeColumn
 import com.example.passagenexpress.core.designsystem.component.TotemSecondaryButton
@@ -94,8 +95,19 @@ fun BusPaymentScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    LaunchedEffect(state.stage) {
-        if (state.stage is PagamentoStage.Pago) state.pedidoId?.let(onPaid)
+    // Pago: mostra "Compra aprovada!" (mesma tela do barco) por um instante e segue pra impressão.
+    val pago = state.stage is PagamentoStage.Pago
+    LaunchedEffect(pago) {
+        if (!pago) return@LaunchedEffect
+        delay(SUCCESS_HOLD_MS)
+        state.pedidoId?.let(onPaid)
+    }
+    if (pago) {
+        TotemCompraAprovada(
+            titulo = stringResource(R.string.bus_payment_approved),
+            aviso = stringResource(R.string.bus_payment_await_ticket),
+        )
+        return
     }
 
     val aguardando = state.stage is PagamentoStage.Aguardando
@@ -170,7 +182,8 @@ fun BusPaymentScreen(
                         acao = stringResource(R.string.bus_pix_new_qr),
                         onAcao = viewModel::onRetry,
                     )
-                    PagamentoStage.Pago -> TotemLoading(label = stringResource(R.string.bus_payment_confirmed))
+                    // Tratado acima (tela cheia de compra aprovada).
+                    PagamentoStage.Pago -> Unit
                     is PagamentoStage.Erro -> when (stage.falha) {
                         FalhaPagamento.AssentoIndisponivel -> Aviso(
                             icon = { Icon(Icons.Filled.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(56.dp)) },
@@ -521,3 +534,6 @@ private fun decodeDataUri(dataUri: String?): ImageBitmap? {
 }
 
 private const val QR_SCROLL_DELAY_MS = 150L
+
+/** Tempo da tela de compra aprovada antes da impressão (igual ao barco). */
+private const val SUCCESS_HOLD_MS = 3_000L

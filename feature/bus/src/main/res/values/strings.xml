@@ -117,7 +117,8 @@
     <string name="bus_pix_expired_title">O QR Code expirou</string>
     <string name="bus_pix_expired_message">Gere um novo QR Code para concluir o pagamento.</string>
     <string name="bus_pix_new_qr">Gerar novo QR Code</string>
-    <string name="bus_payment_confirmed">Pagamento confirmado!</string>
+    <string name="bus_payment_approved">Compra aprovada!</string>
+    <string name="bus_payment_await_ticket">Aguarde a impressão do seu bilhete…</string>
     <string name="bus_payment_error_title">Não foi possível gerar o pagamento</string>
     <string name="bus_payment_error_message">Tente novamente. Se o problema continuar, procure o atendimento.</string>
     <string name="bus_payment_refused_title">Pagamento recusado</string>
@@ -131,12 +132,14 @@
     <string name="bus_generate_pix">Gerar Pix</string>
 
     <!-- Impressão -->
-    <string name="bus_print_title">Sua passagem</string>
+    <string name="bus_print_title">Impressão dos bilhetes</string>
     <string name="bus_print_issuing">Emitindo sua passagem…</string>
     <string name="bus_print_printing">Imprimindo…</string>
-    <string name="bus_print_done_title">Passagem impressa!</string>
-    <string name="bus_print_done_message">Retire o bilhete na impressora. Ele também foi enviado para o e-mail e o telefone informados. Boa viagem!</string>
-    <string name="bus_print_finish">Concluir (%1$d)</string>
+    <string name="bus_print_done_title">Bilhetes impressos!</string>
+    <string name="bus_print_done_message">Retire seus bilhetes e tenha uma boa viagem.</string>
+    <string name="bus_print_finish">Concluir</string>
+    <string name="bus_print_continue">Continuar comprando</string>
+    <string name="bus_print_auto_return">Voltando em %1$ds…</string>
     <string name="bus_print_failed_title">Não foi possível imprimir</string>
     <string name="bus_print_failed_hint">Não se preocupe: a passagem também foi enviada para o e-mail e o telefone informados.</string>
     <string name="bus_seats_title">Escolha suas poltronas</string>

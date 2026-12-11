@@ -77,9 +77,12 @@ class BusPrintViewModel @Inject constructor(
                 if (!primeira) delay(INTERVALO_MS)
                 primeira = false
                 val itens = when (val r = obterBilhetes(pedidoId)) {
-                    is AppResult.Success -> r.value
+                    is AppResult.Success -> r.value.also { lista ->
+                        Log.i(TAG, "Bilhetes do pedido $pedidoId: ${lista.size} item(ns) -> " +
+                            lista.joinToString { "item=${it.itemId} pronto=${it.pronto} mapa=${it.bilhete != null}" })
+                    }
                     is AppResult.Failure -> {
-                        Log.d(TAG, "Bilhetes ainda indisponíveis (pedido=$pedidoId): ${r.error.message}")
+                        Log.w(TAG, "Bilhetes ainda indisponíveis (pedido=$pedidoId): ${r.error}", r.error.cause)
                         null
                     }
                 }
@@ -117,10 +120,13 @@ class BusPrintViewModel @Inject constructor(
         for (item in prontos) {
             val bilhete = item.bilhete ?: continue
             when (val r = imprimirBilhete(bilhete)) {
-                is AppResult.Success -> impressos += item.itemId
+                is AppResult.Success -> {
+                    impressos += item.itemId
+                    Log.i(TAG, "Bilhete enviado à impressora (pedido=$pedidoId, item=${item.itemId}, bilhete=${bilhete.bilhete}, bpe=${bilhete.retorno.chaveAcesso.isNotBlank()})")
+                }
                 is AppResult.Failure -> {
                     // Detalhe técnico só no logcat — a tela mostra a mensagem amigável.
-                    Log.w(TAG, "Falha ao imprimir bilhete (pedido=$pedidoId, item=${item.itemId}): ${r.error.message}")
+                    Log.w(TAG, "Falha ao imprimir bilhete (pedido=$pedidoId, item=${item.itemId}): ${r.error}", r.error.cause)
                     return false
                 }
             }

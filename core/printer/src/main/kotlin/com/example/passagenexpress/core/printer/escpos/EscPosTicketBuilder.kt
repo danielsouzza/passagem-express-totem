@@ -240,26 +240,59 @@ internal object EscPosTicketBuilder {
         return digitos.chunked(4).joinToString(" ")
     }
 
+    /** Voucher de parceria, no layout do térmico do backend (`Impressora::imprimirVoucherBPe`). */
     private fun writeVoucher(w: EscPosWriter, v: BilheteVoucher, paper: PaperWidth) {
-        w.align(Align.CENTER).bold(true)
-        w.lineWrapped("VOUCHER")
-        v.parceiro.ifBlankNull()?.let { w.lineWrapped(it) }
-        w.bold(false)
-        w.sep()
         w.align(Align.CENTER)
-        v.passageiro.ifBlankNull()?.let { w.lineWrapped(it) }
-        v.trecho.ifBlankNull()?.let { w.lineWrapped(it) }
-        v.data.ifBlankNull()?.let { w.lineWrapped(it) }
-        v.nbpe.ifBlankNull()?.let { w.lineWrapped(it) }
-        v.codigo.ifBlankNull()?.let { w.line().bold(true).lineWrapped(it).bold(false) }
+        w.line("VOUCHER DE PARCERIA")
+        v.parceiro.ifBlankNull()?.let { w.bold(true).size(width = 1, height = 2).lineWrapped(it).size().bold(false) }
+        v.parceiroEndereco.ifBlankNull()?.let { w.lineWrapped(it) }
+        v.parceiroTelefone.ifBlankNull()?.let { w.lineWrapped("Tel: $it") }
+        w.sep()
+        w.line("CODIGO DO PARCEIRO")
+        v.codigo.ifBlankNull()?.let { w.bold(true).size(width = 2, height = 2).lineWrapped(it).size().bold(false) }
+        w.sep()
+        w.lineWrapped("Apresente este voucher ao parceiro para receber seu desconto.")
+        w.sep()
+        w.align(Align.LEFT)
+        if (v.passageiro.isNotBlank() || v.passageiroDoc.isNotBlank()) {
+            w.bold(true).line("DADOS DO PASSAGEIRO").bold(false)
+            v.passageiro.ifBlankNull()?.let { w.lineWrapped("Passageiro: $it") }
+            v.passageiroDoc.ifBlankNull()?.let { w.lineWrapped("Documento: $it") }
+        }
+        w.bold(true).line("DADOS DA PASSAGEM").bold(false)
+        v.trecho.ifBlankNull()?.let { w.lineWrapped("Trecho: $it") }
+        v.data.ifBlankNull()?.let { w.lineWrapped("Data/Hora: $it") }
+        v.nbpe.ifBlankNull()?.let { w.lineWrapped("BP-e N: $it") }
         v.barcode.ifBlankNull()?.let { code ->
+            w.sep()
+            w.align(Align.CENTER)
             if (code.startsWith("data:image", ignoreCase = true)) {
-                Pdf417Raster.toRaster(code, paper.dots)?.let { w.align(Align.CENTER).feed(1).raw(it).feed(1) }
-            } else if (code != v.codigo) {
-                w.lineWrapped(code)
+                Pdf417Raster.toRaster(code, paper.dots)?.let { w.feed(1).raw(it).feed(1) }
+            } else {
+                // Código da emissão, lido pelo parceiro no Validador.
+                w.raw(code128(code)).line()
             }
         }
+        w.sep()
+        w.align(Align.LEFT)
+        w.lineWrapped("* Apresente este voucher (impresso ou digital) no estabelecimento parceiro indicado acima para receber o beneficio.")
+        w.lineWrapped("* Cupom pessoal e intransferivel, vinculado exclusivamente a esta passagem.")
         w.cut()
+    }
+
+    /**
+     * CODE128 nativo (`GS k 73`), set B, texto embaixo. Largura 2: na 3 (padrão) um "VC-XXXXXXXX"
+     * passa dos 384 pontos da bobina de 58mm e sai cortado, como já visto no backend.
+     */
+    private fun code128(texto: String): ByteArray {
+        val dados = ("{B" + EscPosWriter.toAscii(texto)).toByteArray(Charsets.US_ASCII)
+        val out = java.io.ByteArrayOutputStream()
+        out.write(byteArrayOf(0x1D, 0x68, 60)) // altura
+        out.write(byteArrayOf(0x1D, 0x77, 2)) // largura do módulo
+        out.write(byteArrayOf(0x1D, 0x48, 2)) // texto legível embaixo
+        out.write(byteArrayOf(0x1D, 0x6B, 73, dados.size.toByte()))
+        out.write(dados)
+        return out.toByteArray()
     }
 
     /**

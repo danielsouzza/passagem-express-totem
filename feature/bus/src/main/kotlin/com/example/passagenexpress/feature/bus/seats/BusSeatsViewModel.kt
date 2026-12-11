@@ -1,6 +1,5 @@
 package com.example.passagenexpress.feature.bus.seats
 
-import com.example.passagenexpress.core.domain.model.onibus.PrecoOnibus
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -46,7 +45,6 @@ sealed interface MapaState {
 data class BusSeatsUiState(
     val sentido: Sentido = Sentido.Ida,
     val viagem: ViagemOnibus? = null,
-    val taxaConveniencia: Double = PrecoOnibus.TAXA_PADRAO,
     /** null = carregando as pernas (conexão); erro em [pernasErro]. */
     val pernas: List<PernaInfo>? = null,
     val pernasErro: String? = null,
@@ -100,7 +98,6 @@ class BusSeatsViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 viagem = viagem,
-                taxaConveniencia = session.value.taxaConveniencia,
                 bloqueadas = restauradas,
                 selecionados = restauradas[0].orEmpty().map { a -> a.label },
                 quantidadeExigida = quantidadeExigida(0, restauradas),

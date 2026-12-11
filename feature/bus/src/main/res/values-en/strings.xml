@@ -135,8 +135,6 @@
 
     <!-- Printing -->
     <string name="bus_print_title">Printing tickets</string>
-    <string name="bus_print_issuing">Issuing your ticket…</string>
-    <string name="bus_print_printing">Printing…</string>
     <string name="bus_print_done_title">Tickets printed!</string>
     <string name="bus_print_done_message">Take your tickets and have a great trip.</string>
     <string name="bus_print_finish">Finish</string>

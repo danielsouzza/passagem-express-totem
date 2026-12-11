@@ -101,7 +101,7 @@
     <string name="payment_card_checking_terminal">Verificando a maquininha…</string>
     <string name="payment_card_canceling">Cancelando a cobrança na maquininha…</string>
     <string name="payment_card_terminal_busy_title">A maquininha está com outra cobrança</string>
-    <string name="payment_card_terminal_busy_message">Não pague o que aparece na maquininha agora. Cancele a cobrança na própria maquininha (toque em Cancelar ou no X) ou aguarde 1 minuto e toque em Tentar de novo.</string>
+    <string name="payment_card_terminal_busy_message">Cancele essa cobrança na maquininha antes de tentar de novo.</string>
     <string name="payment_card_terminal_busy_retry">Tentar de novo</string>
     <string name="payment_card_cancel_on_terminal_title">Cancele na maquininha</string>
     <string name="payment_card_cancel_on_terminal_message">A cobrança ainda pode estar na tela da maquininha. Cancele na própria maquininha: toque em Cancelar ou no X. Se você já pagou, aguarde: o bilhete sai nesta tela.</string>

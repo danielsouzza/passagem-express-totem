@@ -133,8 +133,6 @@
 
     <!-- Impressão -->
     <string name="bus_print_title">Impressão dos bilhetes</string>
-    <string name="bus_print_issuing">Emitindo sua passagem…</string>
-    <string name="bus_print_printing">Imprimindo…</string>
     <string name="bus_print_done_title">Bilhetes impressos!</string>
     <string name="bus_print_done_message">Retire seus bilhetes e tenha uma boa viagem.</string>
     <string name="bus_print_finish">Concluir</string>

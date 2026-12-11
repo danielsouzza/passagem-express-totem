@@ -46,9 +46,11 @@ import com.example.passagenexpress.core.designsystem.theme.TotemTheme
  *
  * @param titulo ex.: "Compra aprovada!".
  * @param aviso ex.: "Aguarde a impressão do seu bilhete…".
+ * @param animar false = mostra o check já pronto, sem tocar a animação de novo (quando a tela
+ *   continua em outra rota, ex.: impressão do ônibus logo depois do pagamento).
  */
 @Composable
-fun TotemCompraAprovada(titulo: String, aviso: String) {
+fun TotemCompraAprovada(titulo: String, aviso: String, animar: Boolean = true) {
     Surface(modifier = Modifier.fillMaxSize(), color = TotemPalette.Paper) {
         Box(modifier = Modifier.fillMaxSize()) {
             FundoSucesso()
@@ -65,7 +67,7 @@ fun TotemCompraAprovada(titulo: String, aviso: String) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space20),
                 ) {
-                    LottieAprovado()
+                    LottieAprovado(animar)
                     Text(
                         text = titulo,
                         style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
@@ -89,12 +91,12 @@ fun TotemCompraAprovada(titulo: String, aviso: String) {
 
 /** Lottie de pagamento aprovado — toca uma vez (halo + circle + check + estrelas). */
 @Composable
-private fun LottieAprovado() {
+private fun LottieAprovado(animar: Boolean) {
     val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.payment_approved))
-    val progress by animateLottieCompositionAsState(composition = composition, iterations = 1)
+    val progress by animateLottieCompositionAsState(composition = composition, iterations = 1, isPlaying = animar)
     LottieAnimation(
         composition = composition,
-        progress = { progress },
+        progress = { if (animar) progress else 1f },
         modifier = Modifier.size(440.dp),
     )
 }

@@ -101,7 +101,7 @@
     <string name="payment_card_checking_terminal">Checking the card reader…</string>
     <string name="payment_card_canceling">Canceling the charge on the card reader…</string>
     <string name="payment_card_terminal_busy_title">The card reader has another charge</string>
-    <string name="payment_card_terminal_busy_message">Do not pay what is on the card reader now. Cancel the charge on the reader itself (tap Cancel or X) or wait 1 minute and tap Try again.</string>
+    <string name="payment_card_terminal_busy_message">Cancel that charge on the card reader before trying again.</string>
     <string name="payment_card_terminal_busy_retry">Try again</string>
     <string name="payment_card_cancel_on_terminal_title">Cancel on the card reader</string>
     <string name="payment_card_cancel_on_terminal_message">The charge may still be on the card reader\'s screen. Cancel it on the reader itself: tap Cancel or X. If you have already paid, please wait: your ticket will come out on this screen.</string>

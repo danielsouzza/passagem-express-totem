@@ -22,7 +22,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.passagenexpress.core.designsystem.component.TotemLoading
+import com.example.passagenexpress.core.designsystem.component.TotemCompraAprovada
 import com.example.passagenexpress.core.designsystem.component.TotemEnviadoAoTelefone
 import com.example.passagenexpress.core.designsystem.component.TotemPrimaryButton
 import com.example.passagenexpress.core.designsystem.component.TotemScreenScaffold
@@ -47,11 +47,20 @@ fun BusPrintScreen(
     }
     // Compra paga: o Voltar do sistema não leva de volta às telas de compra.
     BackHandler(enabled = true) {}
+    // Emitindo/imprimindo: continua a tela cheia de "Compra aprovada!" do pagamento (sem
+    // cabeçalho), como no barco — a emissão do BP-e do ônibus pode levar um tempo.
+    if (state == BusPrintState.Emitindo || state == BusPrintState.Imprimindo) {
+        TotemCompraAprovada(
+            titulo = stringResource(R.string.bus_payment_approved),
+            aviso = stringResource(R.string.bus_payment_await_ticket),
+            animar = false,
+        )
+        return
+    }
     TotemScreenScaffold(title = stringResource(R.string.bus_print_title), showCancel = false) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             when (state) {
-                BusPrintState.Emitindo -> TotemLoading(label = stringResource(R.string.bus_print_issuing))
-                BusPrintState.Imprimindo -> TotemLoading(label = stringResource(R.string.bus_print_printing))
+                BusPrintState.Emitindo, BusPrintState.Imprimindo -> Unit
                 BusPrintState.Concluido -> Concluido(finalizar)
                 BusPrintState.Falhou -> Falhou(onRetry = viewModel::onRetry, onFinish = finalizar, destino = viewModel.destinoEnvio)
                 BusPrintState.SemImpressora -> SemImpressora(finalizar, destino = viewModel.destinoEnvio)

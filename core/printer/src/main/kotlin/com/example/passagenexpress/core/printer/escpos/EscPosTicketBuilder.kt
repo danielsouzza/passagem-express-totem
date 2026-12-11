@@ -110,11 +110,33 @@ internal object EscPosTicketBuilder {
             w.align(Align.CENTER).bold(true).lineWrapped(it).bold(false)
         }
 
+        // --- Consulta pela chave de acesso / avisos fiscais (como o térmico do backend) ---
+        w.align(Align.CENTER)
+        bilhete.retorno.consulta.ifBlankNull()?.let { w.lineWrapped(it) }
+        bilhete.retorno.chaveAcesso.ifBlankNull()?.let { w.bold(true).lineWrapped(agruparChave(it)).bold(false) }
+        bilhete.retorno.ambiente.ifBlankNull()?.let { w.bold(true).lineWrapped(it).bold(false) }
+        bilhete.retorno.contingencia.ifBlankNull()?.let { w.bold(true).lineWrapped(it).bold(false) }
+
         // --- PDF417 ---
         // `codigoBarras` (ex.: "PDF417: Yjara Viagens-814073-") é só o rótulo/fonte do barcode;
         // a web não o imprime como texto, então aqui também não — imprimimos só a imagem.
         Pdf417Raster.toRaster(bilhete.pdf417, paper.dots)?.let {
             w.align(Align.CENTER).feed(1).raw(it).feed(1)
+        }
+
+        // --- QR do BP-e (consulta SEFAZ): só vem quando o BP-e foi autorizado ---
+        val qrWidth = paper.dots * 2 / 3
+        QrRaster.toRaster(bilhete.qrcode, qrWidth)?.let {
+            w.align(Align.CENTER).feed(1).raw(it).feed(1)
+        }
+
+        // --- Rastreio da embarcação: texto em linhas separadas (a URL não quebra no meio) + QR ---
+        bilhete.rastreio?.let { r ->
+            w.align(Align.CENTER).line()
+            w.lineWrapped("Acompanhe a embarcacao em")
+            w.lineWrapped(urlExibicao(r.url))
+            r.codigo.ifBlankNull()?.let { w.lineWrapped("Codigo de rastreio: $it") }
+            QrRaster.toRaster(r.url, paper.dots / 2)?.let { w.raw(it).feed(1) }
         }
 
         // --- Validação / Tributos ---
@@ -233,6 +255,13 @@ internal object EscPosTicketBuilder {
         w.cut()
         return w.bytes()
     }
+
+    /** URL sem esquema nem query, como `Embarcacao::urlRastreioExibicao` do backend. */
+    private fun urlExibicao(url: String): String = runCatching {
+        val uri = java.net.URI(url)
+        val porta = if (uri.port != -1) ":${uri.port}" else ""
+        (uri.host.orEmpty() + porta + uri.path.orEmpty()).ifBlank { url }
+    }.getOrDefault(url)
 
     /** Chave de acesso em blocos de 4 dígitos (como no DABPE), quebrando entre blocos. */
     private fun agruparChave(chave: String): String {

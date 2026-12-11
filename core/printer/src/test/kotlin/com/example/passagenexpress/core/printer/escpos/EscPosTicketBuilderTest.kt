@@ -155,6 +155,46 @@ class EscPosTicketBuilderTest {
         assertFalse("VOUCHER" in t)
     }
 
+    private fun rasters(bytes: ByteArray): Int = (0 until bytes.size - 3).count {
+        bytes[it] == 0x1D.toByte() && bytes[it + 1] == 0x76.toByte() && bytes[it + 2] == 0x30.toByte()
+    }
+
+    @Test
+    fun `barco - chave de acesso, QR da SEFAZ e rastreio da embarcacao`() {
+        val base = bilheteReal()
+        val completo = base.copy(
+            retorno = com.example.passagenexpress.core.domain.model.BilheteRetorno(
+                consulta = "Consulte pela Chave de Acesso em https://dfe-portal.svrs.rs.gov.br/BPE/Consulta",
+                chaveAcesso = "13261161084018000103634310526623511226262333",
+                ambiente = "EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO - SEM VALOR FISCAL",
+            ),
+            qrcode = "https://dfe-portal.svrs.rs.gov.br/bpe/qrCode?chBPe=1326&tpAmb=2",
+            rastreio = com.example.passagenexpress.core.domain.model.BilheteRastreio(
+                codigo = "ABC123",
+                url = "https://rastreio.exemplo.com/?embarcacao=ABC123",
+                texto = "Acompanhe a embarcação em rastreio.exemplo.com/, código de rastreio: ABC123",
+            ),
+        )
+        val bytes = EscPosTicketBuilder.build(completo, paper = PaperWidth.MM58)
+        val t = texto(bytes)
+        listOf(
+            "Consulte pela Chave de Acesso", "1326 1161 0840", "SEM VALOR FISCAL",
+            "Acompanhe a embarcacao em", "rastreio.exemplo.com/", "Codigo de rastreio: ABC123",
+        ).forEach { assertTrue("faltou '$it' no bilhete", it in t) }
+        assertFalse("?embarcacao=" in t) // URL completa só no QR
+        // QR da SEFAZ + QR do rastreio a mais que o bilhete sem eles.
+        val semNada = rasters(EscPosTicketBuilder.build(base, paper = PaperWidth.MM58))
+        assertEquals(semNada + 2, rasters(bytes))
+        // Tudo antes do corte do bilhete.
+        assertTrue(t.indexOf("Codigo de rastreio") < t.indexOf("\u001DV\u0000"))
+    }
+
+    @Test
+    fun `barco - sem qrcode nem rastreio, nenhum QR extra`() {
+        val t = texto(EscPosTicketBuilder.build(bilheteReal(), paper = PaperWidth.MM58))
+        assertFalse("rastreio" in t)
+    }
+
     @Test
     fun `onibus - layout do DABPE com dois QR e chave agrupada`() {
         val bilhete = bilhete(listOf(BilheteLinhaValor("tarifa", "7,80"), BilheteLinhaValor("taxaEmbarque", "0,00")))

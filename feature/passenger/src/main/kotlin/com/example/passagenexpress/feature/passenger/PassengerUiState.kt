@@ -39,8 +39,21 @@ data class PassengerUiState(
             !isExtraOccupant(i) || (!form.skipped && form.documentoDisplay.isNotBlank())
         }
 
+    /**
+     * Estimativa do seguro da compra, por ocupante (mesma base do backend): quem paga tarifa usa a
+     * própria tarifa da posição; acompanhante gratuito usa o valor cheio do camarote.
+     */
     internal val valorSeguro: Double
-        get() = passageirosDaCompra.sumOf { valoresSeguroPorComodo[it.comodo.id] ?: 0.0 }
+        get() = forms.indices.sumOf { i ->
+            val f = forms[i]
+            val naCompra = !isExtraOccupant(i) || (!f.skipped && f.documentoDisplay.isNotBlank())
+            val valorCheio = valoresSeguroPorComodo[f.comodo.id]
+            when {
+                !naCompra || valorCheio == null -> 0.0
+                seguro == null || posicaoNoComodo(i) == 1 -> valorCheio
+                else -> precoOcupante(i).takeIf { it > 0.0 }?.let { seguro.valorPara(it) } ?: valorCheio
+            }
+        }
 
     /**
      * Ocupante "extra" (removível): é o 2º+ passageiro de um mesmo cômodo — só acontece em

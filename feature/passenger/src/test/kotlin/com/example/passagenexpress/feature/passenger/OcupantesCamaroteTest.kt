@@ -3,6 +3,7 @@ package com.example.passagenexpress.feature.passenger
 import com.example.passagenexpress.core.domain.model.CobrancaCamarote
 import com.example.passagenexpress.core.domain.model.Comodo
 import com.example.passagenexpress.core.domain.model.PrecoOcupante
+import com.example.passagenexpress.core.domain.model.SeguroOferta
 import com.example.passagenexpress.core.domain.model.TipoOcupante
 import com.example.passagenexpress.feature.passenger.navigation.ComodoPayload
 import com.example.passagenexpress.feature.passenger.navigation.InicioVendaNavPayload
@@ -44,6 +45,27 @@ class OcupantesCamaroteTest {
         assertEquals(2, s.posicaoNoComodo(2))
         assertEquals(TipoOcupante.Acompanhante, s.tipoOcupante(2))
         assertEquals(800.0, s.precoOcupante(2), 0.0)
+    }
+
+    @Test
+    fun `seguro percentual usa a tarifa de cada ocupante, gratuito usa o valor cheio`() {
+        val seguro = SeguroOferta(id = 1, valor = null, percentual = 10.0)
+        val forms = listOf(false, false, false).map {
+            PassageiroForm(comodo = camarote, skipped = it, documentoDisplay = "000.000.000-00")
+        }
+        val porPassageiro = PassengerUiState(
+            seguro = seguro, forms = forms,
+            valorTitularPorComodo = mapOf(321L to 1000.0),
+            valoresSeguroPorComodo = mapOf(321L to 100.0),
+        )
+        // 10% de 1000 + 800 + 150 (backend: base = tarifa do ocupante pagante).
+        assertEquals(195.0, porPassageiro.valorSeguro, 0.001)
+
+        val porCamarote = porPassageiro.copy(
+            forms = forms.map { it.copy(comodo = camarote.copy(cobranca = CobrancaCamarote.Camarote, precosOcupantes = emptyList())) },
+        )
+        // Acompanhantes gratuitos: base = valor cheio do camarote para cada um.
+        assertEquals(300.0, porCamarote.valorSeguro, 0.001)
     }
 
     @Test

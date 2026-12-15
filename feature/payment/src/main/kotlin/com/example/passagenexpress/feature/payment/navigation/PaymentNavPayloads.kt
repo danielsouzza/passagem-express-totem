@@ -7,7 +7,10 @@ import com.example.passagenexpress.feature.passenger.format.BirthdateMask
 import com.example.passagenexpress.feature.passenger.format.DocumentoMask
 import com.example.passagenexpress.feature.passenger.format.PhoneMask
 import com.example.passagenexpress.feature.passenger.format.parseBirthdate
+import com.example.passagenexpress.core.domain.model.CobrancaCamarote
 import com.example.passagenexpress.core.domain.model.Comodo
+import com.example.passagenexpress.feature.passenger.navigation.PrecoOcupantePayload
+import com.example.passagenexpress.feature.passenger.navigation.toPayload
 import com.example.passagenexpress.core.domain.model.Passageiro
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -41,6 +44,9 @@ internal data class PaymentComodoPayload(
     val tipoComodidadeId: Long,
     val valor: Double? = null,
     val quantidade: Int = 1,
+    val cobranca: CobrancaCamarote = CobrancaCamarote.Camarote,
+    val capacidade: Int? = null,
+    val precosOcupantes: List<PrecoOcupantePayload> = emptyList(),
 ) {
     fun toDomain() = Comodo(
         id = id,
@@ -53,6 +59,9 @@ internal data class PaymentComodoPayload(
         tipoComodidadeId = tipoComodidadeId,
         valor = valor,
         quantidade = quantidade,
+        cobranca = cobranca,
+        capacidade = capacidade,
+        precosOcupantes = precosOcupantes.map { it.toDomain() },
     )
 }
 
@@ -85,6 +94,9 @@ internal fun List<PassageiroForm>.toPaymentSnapshot(): List<PaymentPassageiroPay
                 tipoComodidadeId = form.comodo.tipoComodidadeId,
                 valor = form.comodo.valor,
                 quantidade = form.comodo.quantidade,
+                cobranca = form.comodo.cobranca,
+                capacidade = form.comodo.capacidade,
+                precosOcupantes = form.comodo.precosOcupantes.map { it.toPayload() },
             ),
             seguro = form.seguro,
         )

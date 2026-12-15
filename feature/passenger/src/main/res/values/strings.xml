@@ -17,6 +17,10 @@
     <string name="passenger_role_titular">Titular · Passageiro</string>
     <string name="passenger_role_companion">Acompanhante</string>
     <string name="passenger_included_free">Incluído · Grátis</string>
+    <string name="passenger_role_excess">Excedente</string>
+    <string name="passenger_excess_price">Excedente · %1$s</string>
+    <string name="passenger_excess_note">Lugar extra opcional neste camarote, cobrado à parte.</string>
+    <string name="passenger_excess_remove">Remover</string>
     <string name="passenger_fill_data">Preencher dados</string>
     <string name="passenger_edit">Editar</string>
     <string name="passenger_alone">Vou sozinho</string>

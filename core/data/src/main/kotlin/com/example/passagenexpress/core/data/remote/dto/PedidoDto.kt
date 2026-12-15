@@ -25,6 +25,8 @@ data class PedidoDto(
     @SerialName("created_at") val createdAt: String? = null,
     /** Por perna: `seguro` oferecido e `taxa_servico` cobrada (null = não oferece/não cobra). */
     @SerialName("passagens_agrupadas") val passagensAgrupadas: List<PedidoGrupoDto> = emptyList(),
+    /** Aviso do `POST /api/pedidos` quando o servidor ajusta o valor de um ocupante de camarote. */
+    val warning: String? = null,
 )
 
 @Serializable
@@ -44,6 +46,7 @@ fun PedidoDto.toDomain(): Pedido = Pedido(
     valorSeguro = valorSeguro.parseDecimal(),
     valorTaxaServico = valorTaxaServico.parseDecimal(),
     seguroOferta = passagensAgrupadas.firstNotNullOfOrNull { it.seguro }?.toDomain(),
+    warning = warning?.trim()?.takeIf { it.isNotEmpty() },
 )
 
 /**
@@ -71,6 +74,9 @@ data class PassagemPedidoDto(
     // não há fallback. 0 = ausente.
     @SerialName("passageiro_viagem_id") val passageiroViagemId: Long? = null,
     val passageiro: PassageiroRefDto? = null,
+    /** `titular` | `acompanhante` | `excedente` no camarote; null fora dele. */
+    @SerialName("tipo_ocupante") val tipoOcupante: String? = null,
+    @SerialName("posicao_no_comodo") val posicaoNoComodo: Int? = null,
 )
 
 @Serializable

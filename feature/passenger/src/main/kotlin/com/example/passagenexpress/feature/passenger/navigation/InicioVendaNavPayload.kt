@@ -1,6 +1,9 @@
 package com.example.passagenexpress.feature.passenger.navigation
 
+import com.example.passagenexpress.core.domain.model.CobrancaCamarote
 import com.example.passagenexpress.core.domain.model.Comodo
+import com.example.passagenexpress.core.domain.model.PrecoOcupante
+import com.example.passagenexpress.core.domain.model.TipoOcupante
 import com.example.passagenexpress.core.domain.model.FormaPagamento
 import com.example.passagenexpress.core.domain.model.SeguroOferta
 import com.example.passagenexpress.core.domain.repository.InicioVenda
@@ -50,6 +53,9 @@ internal data class ComodoPayload(
     val tipoComodidadeId: Long,
     val valor: Double? = null,
     val quantidade: Int = 1,
+    val cobranca: CobrancaCamarote = CobrancaCamarote.Camarote,
+    val capacidade: Int? = null,
+    val precosOcupantes: List<PrecoOcupantePayload> = emptyList(),
 ) {
     fun toDomain() = Comodo(
         id = id,
@@ -62,8 +68,19 @@ internal data class ComodoPayload(
         tipoComodidadeId = tipoComodidadeId,
         valor = valor,
         quantidade = quantidade,
+        cobranca = cobranca,
+        capacidade = capacidade,
+        precosOcupantes = precosOcupantes.map { it.toDomain() },
     )
 }
+
+/** Linha de `precos_ocupantes` que viaja pela navegação (Room → Passageiros → Pagamento). */
+@Serializable
+data class PrecoOcupantePayload(val ocupante: Int, val tipo: TipoOcupante, val valor: Double) {
+    fun toDomain() = PrecoOcupante(ocupante, tipo, valor)
+}
+
+fun PrecoOcupante.toPayload() = PrecoOcupantePayload(ocupante, tipo, valor)
 
 @Serializable
 internal data class FormaPagamentoPayload(val id: Long, val codigo: String, val nome: String)
@@ -82,6 +99,9 @@ internal fun InicioVenda.toNavPayload(): InicioVendaNavPayload = InicioVendaNavP
             tipoComodidadeId = it.tipoComodidadeId,
             valor = it.valor,
             quantidade = it.quantidade,
+            cobranca = it.cobranca,
+            capacidade = it.capacidade,
+            precosOcupantes = it.precosOcupantes.map { p -> p.toPayload() },
         )
     },
     formasPagamento = formasPagamento.map { FormaPagamentoPayload(it.id, it.codigo, it.nome) },

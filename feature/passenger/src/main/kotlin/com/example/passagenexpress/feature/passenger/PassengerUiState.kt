@@ -3,12 +3,15 @@ package com.example.passagenexpress.feature.passenger
 import com.example.passagenexpress.core.domain.model.Comodo
 import com.example.passagenexpress.core.domain.model.SeguroOferta
 import com.example.passagenexpress.core.domain.model.TipoDocumento
+import com.example.passagenexpress.core.domain.model.TipoOcupante
 
 data class PassengerUiState(
     val trechoId: Long = 0,
     /** Seguro oferecido na perna; null = sem a opção "Incluir seguro". */
     val seguro: SeguroOferta? = null,
     val valoresSeguroPorComodo: Map<Long, Double> = emptyMap(),
+    /** Valor do titular de cada cômodo no trecho (base da tarifa por posição do camarote). */
+    val valorTitularPorComodo: Map<Long, Double> = emptyMap(),
     val seguroSelecionado: Boolean = false,
     /** P5: o cliente já tocou em "Sim, incluir" ou "Não, obrigado" no card (dispensa o diálogo). */
     val seguroRespondido: Boolean = false,
@@ -36,8 +39,21 @@ data class PassengerUiState(
             !isExtraOccupant(i) || (!form.skipped && form.documentoDisplay.isNotBlank())
         }
 
+    /**
+     * Estimativa do seguro da compra, por ocupante (mesma base do backend): quem paga tarifa usa a
+     * própria tarifa da posição; acompanhante gratuito usa o valor cheio do camarote.
+     */
     internal val valorSeguro: Double
-        get() = passageirosDaCompra.sumOf { valoresSeguroPorComodo[it.comodo.id] ?: 0.0 }
+        get() = forms.indices.sumOf { i ->
+            val f = forms[i]
+            val naCompra = !isExtraOccupant(i) || (!f.skipped && f.documentoDisplay.isNotBlank())
+            val valorCheio = valoresSeguroPorComodo[f.comodo.id]
+            when {
+                !naCompra || valorCheio == null -> 0.0
+                seguro == null || posicaoNoComodo(i) == 1 -> valorCheio
+                else -> precoOcupante(i).takeIf { it > 0.0 }?.let { seguro.valorPara(it) } ?: valorCheio
+            }
+        }
 
     /**
      * Ocupante "extra" (removível): é o 2º+ passageiro de um mesmo cômodo — só acontece em
@@ -47,6 +63,28 @@ data class PassengerUiState(
     fun isExtraOccupant(index: Int): Boolean {
         val f = forms.getOrNull(index) ?: return false
         return forms.take(index).any { it.comodo.id == f.comodo.id }
+    }
+
+    /**
+     * Posição (1-based) do ocupante [index] no cômodo. Assentos ativos contam só os ativos antes
+     * dele — é a posição que o `POST /api/pedidos` vai dar (itens do mesmo `comodo` na ordem);
+     * assento removido mostra a posição que teria se fosse readicionado agora.
+     */
+    fun posicaoNoComodo(index: Int): Int {
+        val f = forms.getOrNull(index) ?: return 1
+        val anteriores = forms.take(index).count { it.comodo.id == f.comodo.id && !it.skipped }
+        return anteriores + 1
+    }
+
+    fun tipoOcupante(index: Int): TipoOcupante {
+        val f = forms.getOrNull(index) ?: return TipoOcupante.Titular
+        return f.comodo.tipoOcupante(posicaoNoComodo(index))
+    }
+
+    /** Tarifa do ocupante [index] (sem taxa de embarque), pela posição no cômodo. */
+    fun precoOcupante(index: Int): Double {
+        val f = forms.getOrNull(index) ?: return 0.0
+        return f.comodo.precoOcupante(posicaoNoComodo(index), valorTitularPorComodo[f.comodo.id] ?: 0.0)
     }
 
     /** Preenchido = tem os 4 campos (validação completa fica pro submit). */

@@ -17,6 +17,8 @@ data class Pedido(
     /** Apólice oferecida na perna (`passagens_agrupadas[].seguro`); null = não oferecer seguro. */
     val seguroOferta: SeguroOferta? = null,
     val itens: List<ItemPedido> = emptyList(),
+    /** Aviso do backend (ex.: valor de ocupante do camarote ajustado); null = sem aviso. */
+    val warning: String? = null,
 )
 
 enum class PedidoStatus { Aberto, Pago, Cancelado, Expirado }

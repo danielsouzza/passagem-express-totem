@@ -17,6 +17,10 @@
     <string name="passenger_role_titular">Holder · Passenger</string>
     <string name="passenger_role_companion">Companion</string>
     <string name="passenger_included_free">Included · Free</string>
+    <string name="passenger_role_excess">Extra occupant</string>
+    <string name="passenger_excess_price">Extra · %1$s</string>
+    <string name="passenger_excess_note">Optional extra berth in this cabin, charged separately.</string>
+    <string name="passenger_excess_remove">Remove</string>
     <string name="passenger_fill_data">Fill in details</string>
     <string name="passenger_edit">Edit</string>
     <string name="passenger_alone">Traveling alone</string>

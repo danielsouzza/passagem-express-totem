@@ -132,12 +132,13 @@ class RoomViewModel @Inject constructor(
                 is AppResult.Success -> {
                     // Venda iniciada: as reservas agora pertencem ao pedido; não liberar no onCleared.
                     saleCommitted = true
-                    // Expande cada cômodo pela capacidade cheia (camarote de N → N entradas),
-                    // espelhando o `populateComodos` do site: N entradas → N formulários de passageiro.
-                    // A escolha de "ir sozinho" (remover ocupante extra) acontece na tela de dados.
+                    // Expande cada cômodo pela capacidade vendável (camarote de N → N entradas, mais
+                    // os excedentes ofertados no trecho), espelhando o `populateComodos` do site:
+                    // N entradas → N formulários de passageiro. A escolha de "ir sozinho" (remover
+                    // ocupante extra) e de levar excedente acontece na tela de dados.
                     val expandido = result.value.copy(
                         comodos = result.value.comodos.flatMap { c ->
-                            List(c.quantidade.coerceAtLeast(1)) { c }
+                            List(c.ocupantesVendaveis) { c }
                         },
                     )
                     _uiState.update {

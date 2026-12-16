@@ -65,6 +65,7 @@ import com.example.passagenexpress.core.designsystem.component.TotemSecondaryBut
 import com.example.passagenexpress.core.designsystem.theme.TotemPalette
 import com.example.passagenexpress.core.designsystem.theme.TotemTheme
 import com.example.passagenexpress.core.domain.model.TipoDocumento
+import com.example.passagenexpress.core.domain.model.TipoOcupante
 import com.example.passagenexpress.core.domain.validation.NomePassageiro
 
 @Composable
@@ -189,7 +190,8 @@ private fun PassengerContent(
                         ComodoHeader(
                             nome = comodoLabel(comodo),
                             initial = comodoInitial(comodo),
-                            seatCount = entries.size,
+                            // Lotação normal; lugares de excedente aparecem nos cards, marcados.
+                            seatCount = minOf(entries.size, comodo.quantidade.coerceAtLeast(1)),
                         )
                         entries.forEachIndexed { seatPos, indexed ->
                             val index = indexed.index
@@ -199,6 +201,10 @@ private fun PassengerContent(
                                 form = form,
                                 titular = !extra,
                                 optional = extra,
+                                tipoOcupante = state.tipoOcupante(index),
+                                preco = state.precoOcupante(index),
+                                // Preço por pessoa só faz sentido quando o cômodo tem vários lugares.
+                                mostrarPreco = entries.size > 1,
                                 filled = state.isFilled(form),
                                 active = index == state.activeIndex,
                                 formIndex = index,
@@ -314,6 +320,9 @@ private fun SeatCard(
     form: PassageiroForm,
     titular: Boolean,
     optional: Boolean,
+    tipoOcupante: TipoOcupante,
+    preco: Double,
+    mostrarPreco: Boolean,
     filled: Boolean,
     active: Boolean,
     formIndex: Int,
@@ -327,6 +336,7 @@ private fun SeatCard(
 ) {
     val skipped = form.skipped
     val expanded = active && !skipped
+    val excedente = tipoOcupante == TipoOcupante.Excedente
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = TotemPalette.Paper,
@@ -344,20 +354,32 @@ private fun SeatCard(
                 horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space8),
             ) {
                 Text(
-                    text = if (titular) stringRes(R.string.passenger_role_titular)
-                    else stringRes(R.string.passenger_role_companion),
+                    text = when {
+                        titular -> stringRes(R.string.passenger_role_titular)
+                        excedente -> stringRes(R.string.passenger_role_excess)
+                        else -> stringRes(R.string.passenger_role_companion)
+                    },
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = TotemPalette.Ink,
                 )
-                if (optional) {
-                    Surface(shape = RoundedCornerShape(6.dp), color = TotemPalette.SuccessLight) {
-                        Text(
-                            text = stringRes(R.string.passenger_included_free).uppercase(),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = TotemPalette.Success,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-                        )
-                    }
+                // Selo de preço por pessoa: grátis (acompanhante de Por Camarote), excedente
+                // (laranja) ou a tarifa da posição.
+                when {
+                    optional && preco <= 0.0 -> SeatBadge(
+                        text = stringRes(R.string.passenger_included_free),
+                        background = TotemPalette.SuccessLight,
+                        foreground = TotemPalette.Success,
+                    )
+                    excedente -> SeatBadge(
+                        text = stringResFmt(R.string.passenger_excess_price, formatPreco(preco)),
+                        background = TotemPalette.WarningLight,
+                        foreground = TotemPalette.WarningDark,
+                    )
+                    mostrarPreco && preco > 0.0 -> SeatBadge(
+                        text = formatPreco(preco),
+                        background = TotemPalette.AccentTint,
+                        foreground = TotemPalette.Accent,
+                    )
                 }
                 Spacer(Modifier.weight(1f))
                 if (filled && !expanded && !skipped) {
@@ -381,7 +403,7 @@ private fun SeatCard(
                         onOpenDocModal = onOpenDocModal,
                     )
                     if (optional && onRemove != null) {
-                        OutlinedPillButton(text = stringRes(R.string.passenger_alone), onClick = onRemove)
+                        OutlinedPillButton(text = removeLabel(excedente), onClick = onRemove)
                     }
                 }
 
@@ -391,7 +413,8 @@ private fun SeatCard(
                     horizontalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space12),
                 ) {
                     Text(
-                        text = stringRes(R.string.passenger_removed_note),
+                        text = if (excedente) stringRes(R.string.passenger_excess_note)
+                        else stringRes(R.string.passenger_removed_note),
                         style = MaterialTheme.typography.bodyMedium,
                         color = TotemPalette.InkMuted,
                         modifier = Modifier.weight(1f),
@@ -449,7 +472,7 @@ private fun SeatCard(
                     Spacer(Modifier.weight(1f))
                     if (optional && onRemove != null) {
                         OutlinedPillButton(
-                            text = stringRes(R.string.passenger_alone),
+                            text = removeLabel(excedente),
                             onClick = onRemove,
                         )
                     }
@@ -458,6 +481,25 @@ private fun SeatCard(
         }
     }
 }
+
+@Composable
+private fun removeLabel(excedente: Boolean): String =
+    if (excedente) stringRes(R.string.passenger_excess_remove) else stringRes(R.string.passenger_alone)
+
+@Composable
+private fun SeatBadge(text: String, background: androidx.compose.ui.graphics.Color, foreground: androidx.compose.ui.graphics.Color) {
+    Surface(shape = RoundedCornerShape(6.dp), color = background) {
+        Text(
+            text = text.uppercase(),
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = foreground,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+        )
+    }
+}
+
+private fun formatPreco(valor: Double): String =
+    java.text.NumberFormat.getCurrencyInstance(java.util.Locale.forLanguageTag("pt-BR")).format(valor)
 
 /** Formulário inline do assento ativo: campos tocáveis (documento abre o modal; resto, teclado). */
 @Composable

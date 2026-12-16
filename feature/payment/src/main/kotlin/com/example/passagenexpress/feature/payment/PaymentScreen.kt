@@ -281,6 +281,8 @@ private fun PaymentContent(
                 verticalArrangement = Arrangement.spacedBy(TotemTheme.dimens.space20),
             ) {
                 ResumoCard(state = state)
+                // Backend ajustou o valor de um ocupante do camarote: avisa antes de cobrar.
+                state.pedido?.warning?.let { AvisoPedido(it) }
                 // Um método só (Configurações): sem seletor, já entra nele.
                 if (state.metodosDisponiveis.size > 1) {
                     MethodSelector(
@@ -395,6 +397,26 @@ private fun MethodChip(
                 )
             }
         }
+    }
+}
+
+/** Aviso do `POST /api/pedidos` (`data.warning`), ex.: valor de ocupante ajustado pelo servidor. */
+@Composable
+private fun AvisoPedido(mensagem: String) {
+    Surface(
+        shape = RoundedCornerShape(TotemTheme.dimens.radiusXl),
+        color = TotemPalette.WarningLight,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = mensagem,
+            style = MaterialTheme.typography.bodyLarge,
+            color = TotemPalette.WarningDark,
+            modifier = Modifier.padding(
+                horizontal = TotemTheme.dimens.space24,
+                vertical = TotemTheme.dimens.space16,
+            ),
+        )
     }
 }
 

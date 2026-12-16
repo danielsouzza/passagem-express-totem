@@ -118,4 +118,28 @@ class PedidoDtoTest {
         assertEquals(listOf(1994111L, 1994112L), passagens.map { it.id })
         assertEquals("Teste totem local", passagens.first().passageiroNome)
     }
+
+    @Test
+    fun `pedido - warning de valor ajustado e total do servidor`() {
+        val body = """
+            {"id": 9876, "id_hash": "abc123", "total": 1030.0,
+             "passagens_agrupadas": [{"passagem_pedidos": [
+               {"comodo_id": 321, "posicao_no_comodo": 0, "valor": 600, "tipo_ocupante": "titular", "comodo": {"id": 321, "quantidade": 2}},
+               {"comodo_id": 321, "posicao_no_comodo": 2, "valor": 100, "tipo_ocupante": "excedente", "comodo": {"id": 321, "quantidade": 2}}
+             ]}],
+             "warning": "O valor de Acompanhante Silva no camarote foi ajustado para R$ 300,00."}
+        """.trimIndent()
+        val pedido = json.decodeFromString(PedidoDto.serializer(), body).toDomain()
+        assertEquals(1030.0, pedido.total, 0.0)
+        assertEquals("O valor de Acompanhante Silva no camarote foi ajustado para R$ 300,00.", pedido.warning)
+        val status = json.decodeFromString(StatusResponseDto.serializer(), body)
+        assertEquals("excedente", status.passagensAgrupadas.single().passagemPedidos.last().tipoOcupante)
+    }
+
+    @Test
+    fun `pedido - warning null ou vazio vira null`() {
+        assertNull(json.decodeFromString(PedidoDto.serializer(), """{"id": 1, "warning": null}""").toDomain().warning)
+        assertNull(json.decodeFromString(PedidoDto.serializer(), """{"id": 1, "warning": "  "}""").toDomain().warning)
+        assertNull(json.decodeFromString(PedidoDto.serializer(), """{"id": 1}""").toDomain().warning)
+    }
 }

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.passagenexpress.core.common.result.AppResult
 import com.example.passagenexpress.core.domain.model.SeguroOferta
 import com.example.passagenexpress.core.domain.model.TipoDocumento
+import com.example.passagenexpress.core.domain.model.posicoesNoComodo
 import com.example.passagenexpress.core.domain.model.precoDoComodo
 import com.example.passagenexpress.core.domain.usecase.BuscarPassageiroUseCase
 import com.example.passagenexpress.core.domain.validation.DadoMascarado
@@ -40,11 +41,17 @@ class PassengerViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(
         run {
-            val forms = inicioVenda.comodos.map { comodo -> PassageiroForm(comodo = comodo) }
+            // Lugares de excedente (além da lotação normal) começam removidos: o cliente adiciona
+            // se quiser, até a capacidade do camarote no trecho.
+            val posicoes = inicioVenda.comodos.posicoesNoComodo()
+            val forms = inicioVenda.comodos.mapIndexed { i, comodo ->
+                PassageiroForm(comodo = comodo, skipped = posicoes[i] > comodo.quantidade.coerceAtLeast(1))
+            }
             PassengerUiState(
                 trechoId = inicioVenda.trechoId,
                 seguro = inicioVenda.seguro,
                 valoresSeguroPorComodo = calcularValoresSeguro(),
+                valorTitularPorComodo = calcularValorTitular(),
                 forms = forms,
                 // Ao entrar, já abre o modal guiado no passo do documento, com o teclado pronto.
                 modalStep = if (forms.isEmpty()) null else PassengerModalStep.Documento,
@@ -63,6 +70,11 @@ class PassengerViewModel @Inject constructor(
                 comodo.id to oferta.valorPara(trecho.precoDoComodo(comodo.valor, comodo.tipoComodidadeId))
             }
             .filterValues { it > 0.0 }
+    }
+
+    private fun calcularValorTitular(): Map<Long, Double> {
+        val trecho = runCatching { decodeTrechoDaVenda(rawTrechoArg) }.getOrNull() ?: return emptyMap()
+        return inicioVenda.comodos.associate { it.id to trecho.precoDoComodo(it.valor, it.tipoComodidadeId) }
     }
 
     /** Reabre o modal guiado (a partir do documento) do passageiro ativo — ex.: tocar no campo doc. */

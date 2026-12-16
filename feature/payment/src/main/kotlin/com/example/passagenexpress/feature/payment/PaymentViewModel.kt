@@ -32,7 +32,7 @@ import com.example.passagenexpress.core.domain.model.TipoDocumento
 import com.example.passagenexpress.core.domain.model.descontoCobreTipo
 import com.example.passagenexpress.core.domain.validation.Cpf
 import com.example.passagenexpress.core.domain.validation.NomePassageiro
-import com.example.passagenexpress.core.domain.model.precoDoComodo
+import com.example.passagenexpress.core.domain.model.valoresOcupantes
 import com.example.passagenexpress.feature.passenger.format.DocumentoMask
 import com.example.passagenexpress.feature.passenger.format.PhoneMask
 import com.example.passagenexpress.feature.passenger.navigation.decodeTrechoDaVenda
@@ -783,11 +783,10 @@ class PaymentViewModel @Inject constructor(
 
     private fun initialState(): PaymentUiState {
         val taxa = trecho.taxaDeEmbarque
-        // A diária de cada cômodo é cobrada 1× (camarote de 2 conta uma vez só, o 2º ocupante
-        // não paga passagem); a taxa de embarque é por ocupante. Espelha `calculateTotal` do site.
-        val totalPassagens = passageiros
-            .distinctBy { it.comodo.id }
-            .sumOf { p -> trecho.precoDoComodo(p.comodo.valor, p.comodo.tipoComodidadeId) }
+        // Passagem = soma da tarifa de cada ocupante pela posição no cômodo (`precos_ocupantes`):
+        // titular paga o camarote; acompanhante 0 (Por Camarote) ou tarifa própria (Por
+        // Passageiro); excedente, `valor_excedente`. A taxa de embarque é por ocupante.
+        val totalPassagens = valoresPorPassageiro().sum()
         val totalTaxas = passageiros.size * taxa
         // Totem coleta menos campos que a web: não há mais o bloco "Dados para Contato" nem o
         // checkbox `isContact` — o passageiro #1 vira o contato por convenção.
@@ -823,6 +822,13 @@ class PaymentViewModel @Inject constructor(
     }
 
     /**
+     * Tarifa de cada passageiro (sem taxa), na ordem de [passageiros]: a posição é a ordem dos
+     * itens com o mesmo cômodo — a mesma que o `POST /api/pedidos` usa (titular primeiro).
+     */
+    private fun valoresPorPassageiro(): List<Double> =
+        valoresOcupantes(trecho, passageiros.map { it.comodo.toDomain() })
+
+    /**
      * Monta o `NovoPedido` no shape esperado pelo backend (1 ItemPedido por passageiro/cômodo).
      * `data_hora` = data do embarque no formato `dd/MM/yyyy` (web envia `formatDate(formSale.contato.nascimento)`
      * mas para `data_hora` o backend aceita a data simples).
@@ -842,6 +848,7 @@ class PaymentViewModel @Inject constructor(
         // Ocupantes efetivos por camarote = nº de passageiros que compartilham o mesmo `comodo.id`.
         val ocupantesPorComodo = passageiros.groupingBy { it.comodo.id }.eachCount()
         val comodosVistos = mutableSetOf<Long>()
+        val valores = valoresPorPassageiro()
         val itens = passageiros.mapIndexed { index, p ->
             val domain = p.toPassageiroDomain()
             // Primeiro passageiro de cada camarote = pivô; os demais são filhos ligados a ele.
@@ -853,7 +860,9 @@ class PaymentViewModel @Inject constructor(
                 comodoId = p.comodo.id,
                 tipoComodidadeId = p.comodo.tipoComodidadeId,
                 passageiro = domain,
-                valor = trecho.precoDoComodo(p.comodo.valor, p.comodo.tipoComodidadeId),
+                // Tarifa da posição: o backend recalcula os ocupantes 2+ e avisa (`warning`) se
+                // o valor enviado de um pagante não bater.
+                valor = valores[index],
                 taxaEmbarque = trecho.taxaDeEmbarque,
                 descontoId = descontoId,
                 isContact = index == 0,
@@ -868,11 +877,10 @@ class PaymentViewModel @Inject constructor(
             trechoId = trecho.id,
             viagemId = trecho.idViagem,
             dataHora = trecho.dataEmbarque.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")),
-            // Passagem cobrada 1× por cômodo (pivô); taxa por ocupante. Cada item ainda leva
-            // `valor` = diária no payload (igual ao site), mas o total soma a diária uma vez só.
-            totalPassagens = itens.distinctBy { it.comodoId }.sumOf { it.valor },
+            // Cada item já leva a tarifa da sua posição no cômodo; taxa por ocupante.
+            totalPassagens = itens.sumOf { it.valor },
             totalTaxas = itens.sumOf { it.taxaEmbarque },
-            total = itens.distinctBy { it.comodoId }.sumOf { it.valor } + itens.sumOf { it.taxaEmbarque },
+            total = itens.sumOf { it.valor } + itens.sumOf { it.taxaEmbarque },
             contato = contato,
             itens = itens,
         )

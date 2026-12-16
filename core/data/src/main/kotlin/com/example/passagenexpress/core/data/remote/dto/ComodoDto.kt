@@ -2,9 +2,14 @@ package com.example.passagenexpress.core.data.remote.dto
 
 import com.example.passagenexpress.core.data.remote.parse.IntBooleanSerializer
 import com.example.passagenexpress.core.data.remote.parse.PhpAssocMapSerializer
+import com.example.passagenexpress.core.data.remote.parse.parseDecimal
 import com.example.passagenexpress.core.data.remote.parse.parseMoney
+import com.example.passagenexpress.core.domain.model.CobrancaCamarote
 import com.example.passagenexpress.core.domain.model.Comodo
 import com.example.passagenexpress.core.domain.model.ComodoLivre
+import com.example.passagenexpress.core.domain.model.ExcedenteCamarote
+import com.example.passagenexpress.core.domain.model.PrecoOcupante
+import com.example.passagenexpress.core.domain.model.TipoOcupante
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -28,10 +33,32 @@ data class ComodoDto(
     @SerialName("tipo_comodidade") val tipoComodidade: TipoComodoDto? = null,
     val quantidade: Int = 1,
     @SerialName("comodo_trechos") val comodoTrechos: ComodoTrechoValorDto? = null,
+    // Camarote com cobrança por passageiro/excedente (techrios). Todos opcionais: backend antigo
+    // não manda e o cômodo se comporta como antes (titular paga, acompanhantes 0).
+    val cobranca: String? = null,
+    /** Máximo de ocupantes vendáveis no trecho; null = sem limite (ou backend antigo). */
+    val capacidade: Int? = null,
+    val excedente: ExcedenteDto? = null,
+    @SerialName("precos_ocupantes") val precosOcupantes: List<PrecoOcupanteDto> = emptyList(),
 )
 
 @Serializable
 data class ComodoTrechoValorDto(
+    val valor: String? = null,
+    @SerialName("valor_excedente") val valorExcedente: String? = null,
+)
+
+@Serializable
+data class ExcedenteDto(
+    val aceita: Boolean = false,
+    val max: Int? = null,
+    val valor: String? = null,
+)
+
+@Serializable
+data class PrecoOcupanteDto(
+    val ocupante: Int,
+    val tipo: String? = null,
     val valor: String? = null,
 )
 
@@ -69,6 +96,30 @@ fun ComodoDto.toDomain(): Comodo = Comodo(
     tipoComodidadeId = tipoComodidadeId ?: tipoComodidade?.id ?: 0L,
     valor = comodoTrechos?.valor.parseMoney().takeIf { it > 0.0 },
     quantidade = quantidade,
+    cobranca = CobrancaCamarote.from(cobranca),
+    capacidade = capacidade,
+    excedente = excedente?.let { ex ->
+        ExcedenteCamarote(
+            aceita = ex.aceita,
+            max = ex.max ?: 0,
+            // `excedente.valor` é o calculado; cai no `comodo_trechos.valor_excedente` se faltar.
+            valor = (ex.valor ?: comodoTrechos?.valorExcedente)?.takeIf { it.isNotBlank() }?.parseDecimal(),
+        )
+    },
+    precosOcupantes = precosOcupantes
+        .filter { it.ocupante >= 1 }
+        .sortedBy { it.ocupante }
+        .map { p ->
+            PrecoOcupante(
+                ocupante = p.ocupante,
+                tipo = TipoOcupante.from(p.tipo) ?: when {
+                    p.ocupante == 1 -> TipoOcupante.Titular
+                    p.ocupante <= quantidade -> TipoOcupante.Acompanhante
+                    else -> TipoOcupante.Excedente
+                },
+                valor = p.valor.parseDecimal(),
+            )
+        },
 )
 
 fun ComodoLivreDto.toDomain(): ComodoLivre = ComodoLivre(
